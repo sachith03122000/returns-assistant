@@ -1,0 +1,50 @@
+{"text": "I want to return the running shoes from order ORD-10001, they're too small. I'd like a refund.", "intent": "start_return", "entities": {"order_id": "ORD-10001", "reason": "size_fit", "resolution": "refund"}}
+{"text": "my order id is ORD-10002", "intent": "inform", "entities": {"order_id": "ORD-10002"}}
+{"text": "order number 10007", "intent": "inform", "entities": {"order_id": "ORD-10007"}}
+{"text": "the headphones stopped working", "intent": "inform", "entities": {"reason": "defective"}}
+{"text": "it arrived broken", "intent": "inform", "entities": {"reason": "damaged"}}
+{"text": "the plates were cracked when they arrived", "intent": "inform", "entities": {"reason": "damaged"}}
+{"text": "you sent me the wrong item", "intent": "inform", "entities": {"reason": "wrong_item"}}
+{"text": "wrong size was delivered", "intent": "inform", "entities": {"reason": "wrong_item"}}
+{"text": "too tight around the chest", "intent": "inform", "entities": {"reason": "size_fit"}}
+{"text": "it doesn't fit", "intent": "inform", "entities": {"reason": "size_fit"}}
+{"text": "looks different from the picture", "intent": "inform", "entities": {"reason": "not_as_described"}}
+{"text": "I changed my mind", "intent": "inform", "entities": {"reason": "changed_mind"}}
+{"text": "I ordered it by mistake", "intent": "inform", "entities": {"reason": "changed_mind"}}
+{"text": "refund please", "intent": "start_return", "entities": {"resolution": "refund"}}
+{"text": "I'd like my money back", "intent": "start_return", "entities": {"resolution": "refund"}}
+{"text": "can you replace it", "intent": "start_return", "entities": {"resolution": "exchange"}}
+{"text": "store credit is fine", "intent": "inform", "entities": {"resolution": "store_credit"}}
+{"text": "no, I want store credit instead of a refund", "intent": "start_return", "entities": {"resolution": "store_credit"}}
+{"text": "not a refund, exchange it", "intent": "start_return", "entities": {"resolution": "exchange"}}
+{"text": "exchange for size 10", "intent": "start_return", "entities": {"resolution": "exchange", "size": "10"}}
+{"text": "XL please", "intent": "inform", "entities": {"size": "XL"}}
+{"text": "pickup on Monday", "intent": "inform", "entities": {"pickup_date": "2026-12-14"}}
+{"text": "actually make it Friday instead", "intent": "inform", "entities": {"pickup_date": "2026-12-18"}}
+{"text": "tomorrow works", "intent": "inform", "entities": {"pickup_date": "2026-12-12"}}
+{"text": "16th december", "intent": "inform", "entities": {"pickup_date": "2026-12-16"}}
+{"text": "dec 17", "intent": "inform", "entities": {"pickup_date": "2026-12-17"}}
+{"text": "2026-12-16", "intent": "inform", "entities": {"pickup_date": "2026-12-16"}}
+{"text": "my phone number is 9000000001", "intent": "inform", "entities": {"phone": "9000000001"}}
+{"text": "+91 90000 00003", "intent": "inform", "entities": {"phone": "9000000003"}}
+{"text": "What's the status of RET-500001?", "intent": "track_return", "entities": {"return_id": "RET-500001"}}
+{"text": "track my return", "intent": "track_return", "entities": {}}
+{"text": "How long do I have to return headphones?", "intent": "policy_question", "entities": {}}
+{"text": "is there a fee for returns?", "intent": "policy_question", "entities": {}}
+{"text": "do you pick up on sundays?", "intent": "policy_question", "entities": {}}
+{"text": "when will I get my refund?", "intent": "policy_question", "entities": {}}
+{"text": "Can you cancel my order?", "intent": "out_of_scope", "entities": {}}
+{"text": "where is my order", "intent": "out_of_scope", "entities": {}}
+{"text": "what's the weather today", "intent": "out_of_scope", "entities": {}}
+{"text": "I want to talk to a human agent", "intent": "human_handoff", "entities": {}}
+{"text": "start over", "intent": "restart", "entities": {}}
+{"text": "never mind, cancel the return", "intent": "cancel_flow", "entities": {}}
+{"text": "yes please", "intent": "affirm", "entities": {}}
+{"text": "go ahead", "intent": "affirm", "entities": {}}
+{"text": "no", "intent": "deny", "entities": {}}
+{"text": "hello", "intent": "greet", "entities": {}}
+{"text": "thanks, bye", "intent": "goodbye", "entities": {}}
+{"text": "I need to return the t-shirt from ORD-10002 because it's too big, can I swap it for a smaller size on wednesday?", "intent": "start_return", "entities": {"order_id": "ORD-10002", "reason": "size_fit", "resolution": "exchange", "pickup_date": "2026-12-16"}}
+{"text": "the yoga mat is poor quality, refund to my account", "intent": "start_return", "entities": {"reason": "not_as_described", "resolution": "refund"}}
+{"text": "asdfgh qwerty", "intent": "unknown", "entities": {}}
+{"text": "my headset is faulty, I want a replacement", "intent": "start_return", "entities": {"reason": "defective", "resolution": "exchange"}}
