@@ -1,8 +1,6 @@
 # Ownership and Git workflow (solo submission)
 
-Author: **SACHIDANANDA C (2025AA05391)**, sole owner of every module. The other members allocated to Group 158 did not respond, so this is a one-person submission.
-
-The brief describes four-member teams, so confirm with the faculty that a one-person submission is accepted, and mention it in the report (section 10 already does).
+Author: **SACHIDANANDA C (2025AA05391)**, sole owner of every module. The other members allocated to Group 158 did not respond, so this is a one-person submission; the faculty confirmed a solo submission is allowed.
 
 Marks for individual contribution come from your GitHub history, so commit the project in meaningful, module-by-module steps from your own account rather than as one big upload. Only commit what you have read, run and can explain.
 
@@ -40,4 +38,4 @@ git tag -a assignment-1 -m "Phase I submission"
 git push origin main --tags
 ```
 
-Keep the repository private and add the faculty as collaborators. Never commit `.env`, `runtime/` or credentials.
+The repository is public at https://github.com/sachith03122000/returns-assistant, so the faculty can read it without an invitation. Never commit `.env`, `runtime/` or credentials.
