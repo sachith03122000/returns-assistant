@@ -1,0 +1,21 @@
+{
+  "_note": "Synthetic stock levels used by the mock inventory service for exchanges.",
+  "size_orders": {
+    "footwear": ["UK 6", "UK 7", "UK 8", "UK 9", "UK 10", "UK 11"],
+    "apparel": ["XS", "S", "M", "L", "XL", "XXL"],
+    "innerwear": ["S", "M", "L", "XL"]
+  },
+  "stock": {
+    "FW-RUN-01": {"UK 7": 1, "UK 8": 4, "UK 9": 2, "UK 10": 3, "UK 11": 0},
+    "EL-HP-02": {"Black": 5, "White": 2},
+    "AP-TS-03": {"S": 6, "M": 3, "L": 0, "XL": 4},
+    "AP-DJ-04": {"M": 2, "L": 1},
+    "EL-SW-05": {"Graphite": 3},
+    "IW-PK-06": {"S": 5, "M": 5, "L": 5},
+    "EL-SP-07": {"Blue": 2, "Red": 1},
+    "HM-DS-08": {"Ivory": 0},
+    "AP-FS-09": {"S": 3, "M": 0, "L": 1, "XL": 2},
+    "SP-YM-10": {"Green": 4},
+    "KT-KS-11": {"Steel": 2}
+  }
+}

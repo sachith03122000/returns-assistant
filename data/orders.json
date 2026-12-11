@@ -1,0 +1,76 @@
+{
+  "_note": "All records are synthetic. Names and phone numbers are fictional and do not belong to real people.",
+  "orders": [
+    {
+      "order_id": "ORD-10001", "customer_name": "Asha (synthetic)", "phone": "9000000001",
+      "order_date": "2026-12-01", "status": "delivered", "delivered_date": "2026-12-05", "payment_method": "UPI",
+      "items": [
+        {"item_id": "ORD-10001-1", "sku": "FW-RUN-01", "name": "Stride Air running shoes", "category": "footwear", "price": 3499, "variant": "UK 9", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10002", "customer_name": "Asha (synthetic)", "phone": "9000000001",
+      "order_date": "2026-12-04", "status": "delivered", "delivered_date": "2026-12-08", "payment_method": "Credit card",
+      "items": [
+        {"item_id": "ORD-10002-1", "sku": "EL-HP-02", "name": "SoundWave X2 wireless headphones", "category": "electronics", "price": 2999, "variant": "Black", "qty": 1},
+        {"item_id": "ORD-10002-2", "sku": "AP-TS-03", "name": "Classic cotton crew-neck T-shirt", "category": "apparel", "price": 699, "variant": "M", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10003", "customer_name": "Ravi (synthetic)", "phone": "9000000002",
+      "order_date": "2026-10-15", "status": "delivered", "delivered_date": "2026-10-20", "payment_method": "Cash on delivery",
+      "items": [
+        {"item_id": "ORD-10003-1", "sku": "AP-DJ-04", "name": "Urban denim jacket", "category": "apparel", "price": 2299, "variant": "L", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10004", "customer_name": "Ravi (synthetic)", "phone": "9000000002",
+      "order_date": "2026-12-09", "status": "shipped", "delivered_date": null, "expected_delivery": "2026-12-14", "payment_method": "UPI",
+      "items": [
+        {"item_id": "ORD-10004-1", "sku": "EL-SW-05", "name": "Pulse fitness smartwatch", "category": "electronics", "price": 4999, "variant": "Graphite", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10005", "customer_name": "Meera (synthetic)", "phone": "9000000003",
+      "order_date": "2026-12-02", "status": "delivered", "delivered_date": "2026-12-06", "payment_method": "UPI",
+      "items": [
+        {"item_id": "ORD-10005-1", "sku": "IW-PK-06", "name": "Comfort cotton innerwear (pack of 3)", "category": "innerwear", "price": 599, "variant": "M", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10006", "customer_name": "Meera (synthetic)", "phone": "9000000003",
+      "order_date": "2026-11-24", "status": "delivered", "delivered_date": "2026-11-28", "payment_method": "Debit card",
+      "items": [
+        {"item_id": "ORD-10006-1", "sku": "EL-SP-07", "name": "BoomBox mini Bluetooth speaker", "category": "electronics", "price": 1799, "variant": "Blue", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10007", "customer_name": "Kiran (synthetic)", "phone": "9000000004",
+      "order_date": "2026-12-05", "status": "delivered", "delivered_date": "2026-12-09", "payment_method": "Net banking",
+      "items": [
+        {"item_id": "ORD-10007-1", "sku": "HM-DS-08", "name": "Terra ceramic dinner set (12 pc)", "category": "home", "price": 2499, "variant": "Ivory", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10008", "customer_name": "Kiran (synthetic)", "phone": "9000000004",
+      "order_date": "2026-12-06", "status": "delivered", "delivered_date": "2026-12-10", "payment_method": "UPI",
+      "items": [
+        {"item_id": "ORD-10008-1", "sku": "AP-FS-09", "name": "Slim-fit formal shirt", "category": "apparel", "price": 1299, "variant": "L", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10009", "customer_name": "Neha (synthetic)", "phone": "9000000005",
+      "order_date": "2026-12-03", "status": "delivered", "delivered_date": "2026-12-07", "payment_method": "UPI",
+      "items": [
+        {"item_id": "ORD-10009-1", "sku": "SP-YM-10", "name": "Grip yoga mat", "category": "sports", "price": 899, "variant": "Green", "qty": 1}
+      ]
+    },
+    {
+      "order_id": "ORD-10010", "customer_name": "Neha (synthetic)", "phone": "9000000005",
+      "order_date": "2026-11-27", "status": "delivered", "delivered_date": "2026-12-01", "payment_method": "Credit card",
+      "items": [
+        {"item_id": "ORD-10010-1", "sku": "KT-KS-11", "name": "ChefPro kitchen knife set", "category": "kitchen", "price": 1999, "variant": "Steel", "qty": 1}
+      ]
+    }
+  ]
+}

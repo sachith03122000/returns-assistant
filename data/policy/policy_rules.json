@@ -1,0 +1,28 @@
+{
+  "_note": "Machine-readable form of returns_policy.md. Every rule carries the clause ID it implements so decisions can be cited.",
+  "return_window_days": {
+    "apparel": 30, "footwear": 30, "home": 15, "kitchen": 15, "sports": 15, "electronics": 10, "default": 30
+  },
+  "non_returnable_categories": ["innerwear", "perishables", "personalised", "gift_card"],
+  "non_returnable_exception_reasons": ["damaged", "wrong_item"],
+  "non_returnable_exception_window_days": 30,
+  "returnable_statuses": ["delivered"],
+  "reasons": {
+    "damaged":          {"label": "damaged on arrival",       "resolutions": ["refund", "exchange", "store_credit"], "exchange_type": "same"},
+    "defective":        {"label": "defective / not working",  "resolutions": ["refund", "exchange", "store_credit"], "exchange_type": "same"},
+    "wrong_item":       {"label": "wrong item delivered",     "resolutions": ["refund", "exchange", "store_credit"], "exchange_type": "same"},
+    "size_fit":         {"label": "size or fit issue",        "resolutions": ["exchange", "refund", "store_credit"], "exchange_type": "different_size"},
+    "not_as_described": {"label": "not as described",         "resolutions": ["refund", "store_credit"],             "exchange_type": null},
+    "changed_mind":     {"label": "changed my mind",          "resolutions": ["refund", "store_credit"],             "exchange_type": null}
+  },
+  "changed_mind_excluded_categories": ["electronics"],
+  "size_fit_categories": ["apparel", "footwear", "innerwear"],
+  "reverse_pickup_fee": 49,
+  "fee_reasons": ["changed_mind", "size_fit"],
+  "fee_resolutions": ["refund"],
+  "resolutions": {
+    "refund":       {"label": "refund to original payment method", "timeline": "5-7 business days after pickup", "clause": "RP-5.1"},
+    "store_credit": {"label": "Kartly wallet store credit",        "timeline": "within 24 hours of pickup",      "clause": "RP-5.2"},
+    "exchange":     {"label": "exchange",                          "timeline": "replacement dispatched within 2 business days of pickup", "clause": "RP-5.3"}
+  }
+}

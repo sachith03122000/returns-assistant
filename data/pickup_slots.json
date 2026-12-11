@@ -1,0 +1,14 @@
+{
+  "_note": "Synthetic reverse-pickup capacity (number of free pickups per day). Reference date is 2026-12-11 (Friday).",
+  "window_days": 7,
+  "no_pickup_weekdays": ["Sunday"],
+  "capacity": {
+    "2026-12-12": 5,
+    "2026-12-13": 0,
+    "2026-12-14": 3,
+    "2026-12-15": 0,
+    "2026-12-16": 4,
+    "2026-12-17": 2,
+    "2026-12-18": 5
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_note": "Pre-existing synthetic return requests. ORD-10010 already has an open return, used to test duplicate-return handling.",
+  "next_return_number": 500002,
+  "service_faults": {
+    "_note": "Mock fault injection: create_return() raises a ServiceUnavailable error for these orders.",
+    "create_return_unavailable_for_orders": ["ORD-10009"]
+  },
+  "returns": [
+    {
+      "return_id": "RET-500001", "order_id": "ORD-10010", "item_id": "ORD-10010-1",
+      "item_name": "ChefPro kitchen knife set", "reason": "defective", "resolution": "refund",
+      "exchange_variant": null, "pickup_date": "2026-12-12", "refund_amount": 1999, "fee": 0,
+      "status": "pickup_scheduled", "created_on": "2026-12-10"
+    }
+  ]
+}
