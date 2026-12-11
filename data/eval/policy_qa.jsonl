@@ -1,0 +1,16 @@
+{"q": "How long do I have to return headphones?", "clause": "RP-1"}
+{"q": "what is the return window for shoes", "clause": "RP-1"}
+{"q": "Can I return underwear?", "clause": "RP-2"}
+{"q": "my order hasn't arrived yet, can I return it?", "clause": "RP-3"}
+{"q": "Can I return a phone because I changed my mind?", "clause": "RP-4.2"}
+{"q": "When will I get my money back?", "clause": "RP-5.1"}
+{"q": "I paid cash on delivery, how is the refund paid?", "clause": "RP-5.1"}
+{"q": "how fast is store credit added to my wallet?", "clause": "RP-5.2"}
+{"q": "Can I exchange it for a different size?", "clause": "RP-5.3"}
+{"q": "is there a fee for returning?", "clause": "RP-6"}
+{"q": "do you pick up on sundays?", "clause": "RP-7"}
+{"q": "how many days ahead can I book a pickup?", "clause": "RP-7"}
+{"q": "do the tags need to be attached?", "clause": "RP-8"}
+{"q": "how do I check the status of my return?", "clause": "RP-9"}
+{"q": "what is the weather in delhi?", "clause": null}
+{"q": "who won the cricket match yesterday?", "clause": null}

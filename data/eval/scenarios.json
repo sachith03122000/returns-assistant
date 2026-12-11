@@ -1,0 +1,142 @@
+{
+  "_note": "Use-case scenarios. Each runs in a fresh session against a freshly loaded mock backend. Used by tests/test_scenarios.py, scripts/run_scenarios.py (transcripts), scripts/evaluate.py (metrics) and the web demo (/?demo=UC1).",
+  "scenarios": [
+    {
+      "id": "UC1",
+      "title": "Several details in one message, refund with pickup fee",
+      "goal": "Return the running shoes from ORD-10001 for a size issue and get a refund",
+      "prior_context": "New session. ORD-10001 (shoes, UK 9, Rs 3,499) delivered 6 days ago.",
+      "turns": [
+        "I want to return the running shoes from order ORD-10001, they're too small. I'd like a refund.",
+        "Monday works",
+        "yes"
+      ],
+      "expect": {
+        "acts_include": ["order_found", "eligible", "ask_pickup_date", "confirm_summary", "return_created"],
+        "return_created": true,
+        "record": {"order_id": "ORD-10001", "reason": "size_fit", "resolution": "refund", "refund_amount": 3450, "fee": 49, "pickup_date": "2026-12-14"},
+        "max_turns": 3
+      }
+    },
+    {
+      "id": "UC2",
+      "title": "Multi-turn: lookup by phone, order and item disambiguation, exchange",
+      "goal": "Customer without an order ID returns faulty headphones for a replacement",
+      "prior_context": "New session. Phone 9000000001 has two orders; ORD-10002 has two items.",
+      "turns": [
+        "Hi",
+        "I need to return something but I don't have my order number",
+        "9000000001",
+        "the first one",
+        "the headphones",
+        "they stopped working",
+        "exchange please",
+        "2",
+        "yes"
+      ],
+      "expect": {
+        "acts_include": ["greet", "ask_phone", "choose_order", "choose_item", "ask_reason", "ask_resolution", "return_created"],
+        "return_created": true,
+        "record": {"order_id": "ORD-10002", "item_id": "ORD-10002-1", "reason": "defective", "resolution": "exchange", "exchange_variant": "Black", "fee": 0, "pickup_date": "2026-12-14"}
+      }
+    },
+    {
+      "id": "UC3",
+      "title": "User corrections after a slot is offered (date, resolution, reason)",
+      "goal": "Customer changes the pickup day, then the resolution, then the reason before confirming",
+      "prior_context": "New session. ORD-10001 shoes; size UK 10 in stock; Friday 18 Dec has pickup capacity.",
+      "turns": [
+        "ORD-10001 the shoes don't fit, I need a bigger size",
+        "Monday",
+        "actually make it Friday instead",
+        "actually I'd prefer a refund",
+        "hmm, they are actually defective",
+        "yes"
+      ],
+      "expect": {
+        "acts_include": ["correction", "pickup_rechecked", "quote_changed", "return_created"],
+        "return_created": true,
+        "min_corrections": 3,
+        "record": {"order_id": "ORD-10001", "reason": "defective", "resolution": "refund", "refund_amount": 3499, "fee": 0, "pickup_date": "2026-12-18"}
+      }
+    },
+    {
+      "id": "UC4",
+      "title": "Policy questions answered from the policy document with citations",
+      "goal": "Customer asks about the return window, fees and Sunday pickups before starting a return",
+      "prior_context": "New session. No order context needed.",
+      "turns": [
+        "How long do I have to return headphones?",
+        "Is there a fee if I return shoes because they don't fit?",
+        "Do you pick up on Sundays?",
+        "Can I pay my electricity bill here?"
+      ],
+      "expect": {
+        "acts_include": ["policy_answer", "policy_no_answer"],
+        "clauses_cited": ["RP-1", "RP-6", "RP-7"],
+        "return_created": false
+      }
+    },
+    {
+      "id": "UC5",
+      "title": "Ineligible items explained with policy, then recovery",
+      "goal": "Customer tries an expired order, then a non-returnable item, then succeeds with a valid reason",
+      "prior_context": "New session. ORD-10003 delivered 52 days ago; ORD-10005 is innerwear; 15 Dec has no pickup capacity.",
+      "turns": [
+        "I want to return ORD-10003",
+        "ok what about ORD-10005",
+        "I changed my mind",
+        "actually it arrived torn",
+        "store credit",
+        "15 dec",
+        "16 dec",
+        "yes"
+      ],
+      "expect": {
+        "acts_include": ["ineligible", "pickup_unavailable", "return_created"],
+        "clauses_cited": ["RP-1", "RP-2", "RP-7"],
+        "return_created": true,
+        "record": {"order_id": "ORD-10005", "reason": "damaged", "resolution": "store_credit", "refund_amount": 599, "pickup_date": "2026-12-16"}
+      }
+    },
+    {
+      "id": "UC6",
+      "title": "Failures: out of scope, unknown order, invalid ID, service outage",
+      "goal": "Assistant stays honest when lookups fail and when the returns service is down",
+      "prior_context": "New session. ORD-99999 does not exist; the mock returns service is down for ORD-10009.",
+      "turns": [
+        "Can you cancel my order?",
+        "return ORD-99999",
+        "ORD-123",
+        "ORD-10009 I don't like the yoga mat",
+        "store credit",
+        "tomorrow",
+        "yes",
+        "retry"
+      ],
+      "expect": {
+        "acts_include": ["out_of_scope", "order_not_found", "invalid_order_id", "service_error"],
+        "return_created": false,
+        "no_return_id_in_replies": true
+      }
+    },
+    {
+      "id": "UC7",
+      "title": "Return status lookup, then an exchange where the requested size is out of stock",
+      "goal": "Customer checks an existing return, then exchanges a shirt; size M is out of stock so they pick XL",
+      "prior_context": "New session. RET-500001 exists; ORD-10008 shirt size L, size M stock 0, XL stock 2.",
+      "turns": [
+        "What's the status of RET-500001?",
+        "I also want to exchange the formal shirt from ORD-10008, it's too tight. Size M please",
+        "XL then",
+        "Saturday",
+        "yes"
+      ],
+      "expect": {
+        "acts_include": ["return_status", "out_of_stock", "return_created"],
+        "return_created": true,
+        "record": {"order_id": "ORD-10008", "reason": "size_fit", "resolution": "exchange", "exchange_variant": "XL", "pickup_date": "2026-12-12"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Returns and Refund Assistant: Technical Report (Group $group, Phase I)</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+  body { font: 10.5pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1d2330; }
+  h1 { font-size: 22pt; margin: 0 0 6px; color: #1f3a68; }
+  h2 { font-size: 14.5pt; color: #1f3a68; border-bottom: 1.5px solid #9fb3d8; padding-bottom: 3px; margin-top: 26px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; page-break-after: avoid; }
+  p { margin: 6px 0; text-align: justify; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th { background: #dfe7f5; text-align: left; padding: 4px 5px; border: 1px solid #b9c6de; }
+  td { padding: 4px 5px; border: 1px solid #ccd5e5; vertical-align: top; }
+  table.uc td, table.ft td { font-size: 8.3pt; }
+  table.ft code { word-break: break-all; font-size: 7.6pt; }
+  code { font-size: 8.6pt; background: #f2f4f8; padding: 0 2px; }
+  figure { margin: 10px 0 14px; text-align: center; page-break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ddd; }
+  figcaption { font-size: 9pt; color: #444; margin-top: 4px; }
+  .cover { page-break-after: always; padding-top: 40mm; }
+  .cover .sub { font-size: 13pt; color: #44506a; margin-bottom: 18mm; }
+  .cover table { width: 70%; font-size: 10.5pt; }
+  .small { font-size: 8.5pt; color: #555; }
+  .ok { color: #1f8a4c; } .bad { color: #b3261e; }
+  .turn { margin: 4px 0 8px; page-break-inside: avoid; }
+  .turn .u { font-size: 9.5pt; }
+  .turn .nlu { font-size: 7.8pt; color: #666; font-family: Menlo, monospace; }
+  pre.a { white-space: pre-wrap; background: #f4f6fa; border-left: 3px solid #9fb3d8; padding: 5px 8px; margin: 3px 0 0; font-size: 8.4pt; font-family: Menlo, Consolas, monospace; }
+  .note { background: #fff8e1; border: 1px solid #f0d58a; padding: 6px 9px; font-size: 9.3pt; }
+  ul { margin: 4px 0 8px 18px; padding: 0; } li { margin: 2px 0; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <h1>Returns &amp; Refund Assistant</h1>
+  <div class="sub">A task-oriented conversational assistant for an online store's returns desk<br>
+  Conversational AI (S1-26_AIMLCZG521): Assignment 1, Phase I (Core Implementation)<br>
+  Group $group · Project 158: Returns and refund assistant</div>
+  <table>
+    <thead><tr><th>Name</th><th>Registration No.</th><th>Role</th></tr></thead>
+    <tbody>$members_rows</tbody>
+  </table>
+  <p><b>GitHub repository:</b> $github (Phase I tag: <code>assignment-1</code>)<br>
+  <b>Microsoft Stream video:</b> $stream</p>
+</section>
+
+<h2>Abstract</h2>
+<p>I built a task-oriented conversational assistant for the returns desk of a fictional online store, Kartly. A customer describes in plain language what they want to return. The assistant finds the order (by order ID, or by phone number with disambiguation), identifies the item, checks it against a sample returns policy, explains the refund, exchange and store-credit options with amounts and clause citations, books a reverse-pickup day against mock courier capacity, and creates a mock return only after the customer explicitly confirms. Customers can change any earlier answer. The assistant updates its state, invalidates every value that depended on the changed answer, and re-checks the policy, stock and capacity before showing a new summary. The system is a hybrid pipeline: rule-based NLU (regex lexicons, a date parser and ordered intent rules) with an optional schema-constrained LLM fallback, a frame-based dialogue manager with an explicit dependency graph, a deterministic policy engine with BM25 retrieval over the policy text, mock services with fault injection, and template NLG. Values in replies come only from validated state or service responses. On 7 end-to-end use cases run 5 times each, the task success rate is $task_success. On a 50-utterance labelled set, intent accuracy is $intent_acc and slot F1 is $slot_f1. Mean per-turn processing time is $lat_mean ms.</p>
+
+<h2>1. Allocated problem and problem statement</h2>
+<p><b>(a) Domain and problem.</b> E-commerce customer support, returns and refunds. Return requests are among the most frequent support contacts for online retailers. A customer has to find the order, prove the item is eligible (return window, category exclusions, reason), choose between refund, exchange and store credit (each with different fees and timelines), and arrange a courier pickup. Static forms push customers through fixed screens and explain little; human agents are expensive for this repetitive work.</p>
+<p><b>(b) Intended users.</b> Customers of an online store who received an order and want to return, exchange or get a refund for an item (often on mobile, typing short and messy messages). A secondary user is a support supervisor, who can audit each turn from the JSON logs.</p>
+<p><b>(c) Why a conversational interface.</b> Customers naturally describe the problem in one sentence ("the shoes from my last order are too small, can I get a bigger size?"). A conversation can take several details at once, ask only for what is missing, explain refusals in context, and let customers change their minds ("actually make it Friday", "refund instead") without starting over, which forms do badly.</p>
+<p><b>(d) Scope.</b> <i>In scope:</i> order lookup by ID or registered phone; item selection; return-reason capture; eligibility check against policy (window, non-returnable categories, reason restrictions, delivery status, duplicate returns); refund, exchange and store-credit options with fees and timelines; exchange size and stock check; pickup-date booking against capacity; confirmation and mock return creation; return-status lookup by return ID; returns-policy questions answered from the policy with citations; corrections at any point; restart and cancel. <i>Out of scope (declined with a pointer to support):</i> order cancellation, delivery tracking, address changes, payment disputes, real payments or refunds, authentication, human hand-off, and languages other than English.</p>
+<p><b>(e) Measurable success criteria.</b> (1) Task success ≥ 90% on the scripted use cases (all checks of a scenario must pass). (2) Intent accuracy ≥ 0.90 and slot F1 ≥ 0.90 on the labelled NLU set. (3) Correct policy clause at top-1 ≥ 0.90 on answerable policy questions. (4) Zero fabricated return IDs: every RET-id in a reply must exist in the mock back-end. (5) Zero writes without an explicit confirmation. (6) p95 processing time per turn &lt; 100 ms on a laptop CPU, which keeps the interface responsive.</p>
+
+<h3>1.1 Functional requirements</h3>
+<table>
+<thead><tr><th>ID</th><th>Requirement</th><th>Where implemented</th></tr></thead>
+<tbody>
+<tr><td>FR1</td><td>Extract order ID, phone, reason, resolution, pickup date, size and item reference from free text, several per message</td><td><code>nlu/entities.py: extract()</code>, <code>nlu/dates.py</code></td></tr>
+<tr><td>FR2</td><td>Classify intents (start return, inform, policy question, track return, restart, cancel, out of scope, hand-off, affirm/deny, greet, bye)</td><td><code>nlu/intent.py: classify()</code></td></tr>
+<tr><td>FR3</td><td>Track a dialogue frame across turns; interpret short answers ("2", "XL", "10001") using the last question</td><td><code>dialogue/state.py</code>, <code>manager._apply_updates()</code></td></tr>
+<tr><td>FR4</td><td>Validate every value against mock data and policy; ask targeted questions for missing or invalid values</td><td><code>manager._advance()</code>, <code>services/*</code>, <code>policy/engine.py</code></td></tr>
+<tr><td>FR5</td><td>Apply corrections and re-check dependent values (eligibility, options, fee, stock, capacity)</td><td><code>state.DEPENDENCIES</code>, <code>manager._invalidate()</code></td></tr>
+<tr><td>FR6</td><td>At least one lookup and one write through mock services; confirm before the write; report the real result</td><td>Lookups: orders, inventory, pickup, return status. Write: <code>ReturnsService.create_return</code>, <code>PickupService.book</code></td></tr>
+<tr><td>FR7</td><td>Handle unavailable items, no matching record, ambiguous references, service errors, out-of-scope requests</td><td><code>manager._reject()</code>, typed errors in <code>services/errors.py</code></td></tr>
+<tr><td>FR8</td><td>Answer policy questions from the policy document with clause citations, without inventing policy</td><td><code>policy/retriever.py</code> (BM25, extractive)</td></tr>
+<tr><td>FR9</td><td>Close with an actionable outcome (return ID, pickup day, packing instructions) and a reviewable summary</td><td><code>nlg/templates.py: _created()</code></td></tr>
+</tbody></table>
+<p><b>Non-functional:</b> runs offline with no API keys (NFR1); results reproducible from a fixed reference date and seeded data (NFR2); input length capped and session IDs validated (NFR3); every turn logged with NLU output, acts, state and latency (NFR4).</p>
+
+<h2>2. Use cases</h2>
+<p>Seven distinct scenarios (five required) are defined once in <code>data/eval/scenarios.json</code> and used by the automated tests, the transcript generator, the evaluation script and the web demo replay (<code>/?demo=UC3</code>). UC2 is the long multi-turn scenario; UC3 is the user-correction scenario.</p>
+$uc_table
+
+<h2>3. Architecture and data flow</h2>
+<figure><img src="../diagrams/fig1_architecture.svg"><figcaption>Figure 1: High-level and component architecture. The assistant facade runs three stages per user turn (NLU → dialogue manager → NLG). Only the dialogue manager talks to the session store, the mock back-end and the policy module. Every box corresponds to a file or package in the repository.</figcaption></figure>
+<figure><img src="../diagrams/fig2_pipeline.svg"><figcaption>Figure 2: User-to-response pipeline for one turn, with the function that implements each step.</figcaption></figure>
+<p><b>Data flow.</b> The browser or CLI sends <code>{message, session_id}</code> to <code>POST /api/chat</code>. The facade loads the session's <code>DialogueState</code>, runs NLU, and passes the <code>NLUResult</code> to the dialogue manager. The manager reads and validates values through the mock services (orders, inventory, pickup capacity, returns) and the policy engine, updates the frame, and appends <i>dialogue acts</i> such as <code>order_found</code>, <code>ineligible</code>, <code>ask_resolution</code> and <code>confirm_summary</code>. NLG turns the acts into text. The facade saves the state (JSON per session), appends a log line (<code>runtime/logs/turns.jsonl</code>), and returns the reply, act names, a state summary and the latency. The write path (book a pickup slot, then create the return) runs only inside <code>_execute()</code> after an affirmation in the <code>await_confirmation</code> phase. If the write fails, the slot is released and nothing is reported as booked.</p>
+
+<h3>3.1 Dialogue state and context design</h3>
+<table>
+<thead><tr><th>Group</th><th>Fields (<code>dialogue/state.py</code>)</th><th>Filled by</th></tr></thead>
+<tbody>
+<tr><td>Control</td><td><code>phase</code> (collecting, await_order_choice, await_item_choice, await_confirmation, completed, closed), <code>active</code>, <code>awaiting</code> (slot of the last question), <code>offered</code> (numbered options shown)</td><td>Dialogue manager</td></tr>
+<tr><td>User slots</td><td><code>order_id, phone, item_id, reason, resolution, exchange_variant, pickup_date</code></td><td>User values, after validation</td></tr>
+<tr><td>Derived facts</td><td><code>order, item, candidate_orders, eligibility, quote, prev_quote</code></td><td>Mock services and policy engine only</td></tr>
+<tr><td>Outcome and memory</td><td><code>result</code> (the created record), <code>completed_returns</code>, <code>corrections</code>, <code>history</code>, <code>reprompts</code>, <code>turn</code></td><td>Manager / facade</td></tr>
+</tbody></table>
+<p>User-provided slots are kept separate from service-derived facts. The reply can therefore only state facts such as "delivered 6 days ago", "Rs 3,450" or "RET-500002" when they came from a service or the policy engine, never from the user or a model. <code>awaiting</code> gives short answers their meaning. "2" means the second resolution when the last question listed resolutions, and the second pickup day when it listed days. The state is a dataclass, serialised to JSON after every turn, and reloaded when a server restarts.</p>
+<figure><img src="../diagrams/fig3_states.svg" style="max-width:92%"><figcaption>Figure 3: Dialogue phases and transitions. The write happens only on the await_confirmation → completed edge.</figcaption></figure>
+<figure><img src="../diagrams/fig4_dependencies.svg" style="max-width:92%"><figcaption>Figure 4: Correction dependency graph (<code>state.DEPENDENCIES</code>). When the user changes a value, downstream values are cleared and recomputed. For example, a new reason re-runs the eligibility check and the quote, and keeps the chosen resolution only if it is still allowed.</figcaption></figure>
+
+<h3>3.2 Module interfaces</h3>
+<table>
+<thead><tr><th>Module</th><th>Interface (input → output)</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td><code>nlu.parser.NLU</code></td><td><code>parse(message, awaiting) → NLUResult(intent, entities, source)</code></td><td>Preprocessing, entity extraction, intent; optional LLM fallback</td></tr>
+<tr><td><code>dialogue.manager.DialogueManager</code></td><td><code>handle(state, message) → (acts: list[dict], NLUResult)</code></td><td>Dialogue policy, slot filling, corrections, confirmation, write</td></tr>
+<tr><td><code>services.orders.OrderService</code></td><td><code>get_order(id) → dict</code>; <code>find_orders_by_phone(phone) → list</code>; raises ValidationFailed / NotFound</td><td>Order lookups</td></tr>
+<tr><td><code>services.inventory.InventoryService</code></td><td><code>stock_for(sku, variant)</code>, <code>in_stock_variants()</code>, <code>normalise_size()</code>, <code>relative_size()</code>, <code>reserve()</code></td><td>Stock for exchanges</td></tr>
+<tr><td><code>services.pickup.PickupService</code></td><td><code>check(date) → {ok, reason, clause}</code>, <code>available_dates(near)</code>, <code>book(date)</code>, <code>release(date)</code></td><td>Courier capacity</td></tr>
+<tr><td><code>services.returns.ReturnsService</code></td><td><code>create_return(**fields) → record</code> (write; raises ServiceUnavailable / Conflict), <code>get_return(id)</code></td><td>Return creation and status</td></tr>
+<tr><td><code>policy.engine.PolicyEngine</code></td><td><code>precheck(order, item, open_return)</code>, <code>evaluate(order, item, reason) → Eligibility</code>, <code>quote(item, reason, resolution)</code></td><td>Rules with clause IDs</td></tr>
+<tr><td><code>policy.retriever.PolicyRetriever</code></td><td><code>answer(question) → {found, clause, title, text, also}</code></td><td>BM25 retrieval over the policy</td></tr>
+<tr><td><code>nlg.templates</code></td><td><code>render_all(acts) → str</code></td><td>Template NLG with citations</td></tr>
+<tr><td><code>assistant.Assistant</code></td><td><code>chat(message, session_id) → Reply(text, acts, state, nlu, latency_ms)</code></td><td>Facade, session store, logging</td></tr>
+<tr><td><code>api.server</code></td><td>REST endpoints (see README)</td><td>HTTP interface, input validation</td></tr>
+</tbody></table>
+
+<h2>4. Design choices and technology decisions</h2>
+<table>
+<thead><tr><th>Decision</th><th>Choice</th><th>Alternatives considered</th><th>Reasoning and trade-offs</th></tr></thead>
+<tbody>
+<tr><td>Language understanding</td><td>Rule-based NLU (regex lexicons, date grammar, ordered intent rules) as the primary engine; optional LLM fallback</td><td>Trained intent classifier (e.g. fine-tuned BERT); LLM-only tool calling</td><td>The domain is narrow and slot values are closed sets (6 reasons, 3 resolutions, ID formats). Rules give exact, explainable, testable behaviour, need no training data or GPU, run in under 1 ms, and run offline on BITS Prayogshala. Trade-off: lower coverage of unusual paraphrases (see Limitations). The LLM fallback covers that gap without weakening validation.</td></tr>
+<tr><td>Dialogue management</td><td>Frame-based manager with explicit phases, an <code>awaiting</code> context and a dependency graph</td><td>Finite-state script; LLM agent deciding the next step</td><td>A frame lets users give slots in any order and several at once. The dependency graph makes re-checking after a correction deterministic and testable. An LLM agent would be more flexible but harder to guarantee "no write without confirmation" and "no invented data".</td></tr>
+<tr><td>Policy reasoning</td><td>Deterministic engine over <code>policy_rules.json</code>; each rule carries a clause ID</td><td>Asking an LLM to read the policy</td><td>Eligibility and money must be exact and auditable; every refusal cites the clause that caused it.</td></tr>
+<tr><td>Policy Q&amp;A (retrieval)</td><td>BM25 implemented from scratch, title boosting, weighted synonym expansion, extractive answer, refusal threshold</td><td>Dense embeddings + vector DB; RAG with an LLM writing the answer</td><td>About a dozen short clauses: lexical retrieval is enough, needs no model download and is fully reproducible. Answers quote the clause verbatim, so nothing is invented. Trade-off: synonyms must be listed by hand. Dense retrieval is planned for Phase II.</td></tr>
+<tr><td>Response generation</td><td>Template NLG over dialogue acts</td><td>LLM-generated replies</td><td>Every number, date and ID is copied from an act; there is no hallucination path. Trade-off: less varied wording.</td></tr>
+<tr><td>Back-end</td><td>In-process mock services with typed errors and fault injection (ORD-10009 outage)</td><td>External sandbox APIs</td><td>Deterministic tests for failure paths; no real actions. Write order: book capacity, then create the return; on failure, release the slot.</td></tr>
+<tr><td>Serving</td><td>FastAPI + Uvicorn; static HTML/JS chat with a live state panel; CLI</td><td>Streamlit, Flask</td><td>Typed request validation (Pydantic), an auto-documented API at <code>/docs</code>, testable with <code>TestClient</code>; the state panel makes the dialogue state visible in the demo.</td></tr>
+<tr><td>Reproducibility</td><td>Fixed reference date 2026-12-11, seeded data, a fresh back-end per scenario, deterministic return IDs</td><td>System clock</td><td>Return windows and pickup availability depend on "today"; fixing it makes every transcript and metric repeatable.</td></tr>
+</tbody></table>
+<p><b>How the optional LLM fallback works.</b> With <code>RA_LLM_PROVIDER=anthropic</code>, if the rule-based NLU returns <code>unknown</code>, <code>nlu/llm_extractor.py</code> sends the message, the reference date and the pending question to the Anthropic Messages API using <i>structured outputs</i> (<code>client.messages.parse</code> with a Pydantic schema that allows only the six reasons, three resolutions and an ISO date). The returned values are candidates only: they pass through the same validators and service lookups as rule-extracted values, so the LLM cannot add an order, a price or a policy rule. A refusal, timeout or error falls back to the rule result. It is <b>off</b> for all reported results, which are fully offline.</p>
+<p><b>How BM25 works here.</b> Each policy clause (RP-1 … RP-9, with sub-clauses) is a document. Scores sum, over query terms, IDF × saturated term frequency normalised by document length (k1 = 1.5, b = 0.75). Clause titles are repeated three times so headings outweigh passing mentions. Everyday words are expanded to policy vocabulary ("money back" → refund, "headphones" → electronics) at half weight. If the top score is below 2.0 the assistant says the answer is not in the policy. If the runner-up scores within 80% of the top, both clauses are quoted.</p>
+
+<h2>5. Implementation summary</h2>
+<p>The implementation is original Python (about 2,400 lines in <code>returns_assistant/</code>, plus tests and scripts). No hosted chatbot platform is used. Start-up commands:</p>
+<pre class="a">pip install -r requirements.txt
+uvicorn returns_assistant.api.server:app --port 8000      # web chat at http://localhost:8000
+python -m returns_assistant.cli --debug                    # terminal chat with NLU/state trace
+python -m pytest -v                                        # tests
+python scripts/evaluate.py --repeats 5                     # metrics → reports/
+python scripts/run_scenarios.py                            # transcripts → docs/transcripts/</pre>
+<p><b>Key implementation points.</b> (1) <code>DialogueManager._dispatch()</code> handles global intents first, then the confirmation phase. New slot values during confirmation are treated as corrections, not as "yes". (2) <code>_apply_updates()</code> interprets short answers using <code>awaiting</code>, applies values in dependency order, and records each change as a correction. (3) <code>_advance()</code> always re-runs the full chain of checks, so a stale value cannot reach the write. Exchange is offered only when <code>InventoryService</code> has stock. (4) <code>_execute()</code> re-validates, books the pickup slot, calls <code>create_return</code>, and on any failure releases the slot and reports "no return ID was issued". (5) NLG never formats a value that is not in the act.</p>
+<h3>5.1 Screenshots</h3>
+<p class="note">These screenshots were captured from the real running application on a local machine by <code>scripts/capture_screenshots.py</code> (a fresh server per use case; the page replays the scripted user turns through <code>/api/chat</code>). <b>Screenshots of the same application running on BITS Prayogshala must be added here</b>, as the guidelines require.</p>
+$shots
+
+<h2>6. Evaluation metrics and results</h2>
+<h3>6.1 Metrics and why they were chosen</h3>
+<table>
+<thead><tr><th>Metric</th><th>Definition</th><th>Why it matters for this application</th></tr></thead>
+<tbody>
+<tr><td>Task success rate</td><td>Share of scenario runs where <i>all</i> checks pass (expected acts, created record fields, citations, corrections, groundedness)</td><td>The end goal is a correct, confirmed return; partial credit would hide wrong amounts or dates</td></tr>
+<tr><td>Intent accuracy, macro-F1</td><td>On 50 labelled utterances (<code>data/eval/nlu_testset.jsonl</code>)</td><td>A wrong intent sends the dialogue down the wrong path; macro-F1 weights rare intents (hand-off, cancel) equally</td></tr>
+<tr><td>Slot precision / recall / F1; frame exact match</td><td>Micro-averaged over (slot, value) pairs; frame match = intent and all slots exactly right</td><td>Precision matters most: a spurious slot (e.g. a wrong date) silently changes the request</td></tr>
+<tr><td>Retrieval top-1, recall@2, refusal rate</td><td>On 16 policy questions (<code>policy_qa.jsonl</code>), 2 of them unanswerable</td><td>Policy answers must cite the right clause and refuse when the policy has no answer</td></tr>
+<tr><td>Groundedness</td><td>Every RET-id quoted in any reply exists in the mock back-end; no RET-id after a failed write</td><td>Directly tests "never claim an action it did not perform"</td></tr>
+<tr><td>Turns per task; corrections handled</td><td>User turns per scenario; correction events recorded</td><td>Efficiency and robustness to changes of mind</td></tr>
+<tr><td>Latency per turn (mean, p50, p95, max)</td><td>In-process time for NLU + DM + NLG (<code>time.perf_counter</code>), all turns of all repeats</td><td>Responsiveness; p95 shows worst-case user experience</td></tr>
+</tbody></table>
+
+<h3>6.2 Results</h3>
+<table>
+<thead><tr><th colspan="2">NLU (n = $nlu_n)</th><th colspan="2">Retrieval ($ret_na answerable, $ret_nu unanswerable)</th></tr></thead>
+<tbody>
+<tr><td>Intent accuracy</td><td>$intent_acc</td><td>Top-1 clause accuracy</td><td>$ret_top1</td></tr>
+<tr><td>Intent macro-F1</td><td>$intent_f1</td><td>Recall@2</td><td>$ret_r2</td></tr>
+<tr><td>Slot precision / recall</td><td>$slot_p / $slot_r</td><td>Correct refusal (unanswerable)</td><td>$ret_refuse</td></tr>
+<tr><td>Slot F1</td><td>$slot_f1</td><td></td><td></td></tr>
+<tr><td>Frame exact match</td><td>$frame</td><td></td><td></td></tr>
+</tbody></table>
+<p><b>NLU errors (all listed):</b></p><ul>$nlu_err</ul>
+<p><b>Retrieval errors:</b></p><ul>$ret_err</ul>
+<p>The retrieval miss is an unrelated question that shares one word ("match") with RP-8. In the live dialogue this is defended in depth: the intent rules classify "cricket" as out of scope before retrieval runs, so the user gets the out-of-scope reply.</p>
+$sc_table
+<p><b>Task success rate: $task_success</b> over $repeats repeats of each scenario; average $avg_turns user turns per scenario. Per-turn latency over $lat_n turns: mean $lat_mean ms, p50 $lat_p50 ms, p95 $lat_p95 ms, max $lat_max ms. This excludes HTTP and browser time; the default configuration uses no neural model, so these figures are CPU-only.</p>
+
+<h3>6.3 Reproducibility record</h3>
+<table><tbody>
+<tr><td>Run</td><td>$env_time · git commit <code>$env_commit</code></td></tr>
+<tr><td>Python / platform</td><td>$env_python · $env_platform</td></tr>
+<tr><td>Libraries</td><td>$env_packages</td></tr>
+<tr><td>Models</td><td>No neural model in the reported configuration (rule-based NLU, BM25). Quantisation: not applicable. Optional LLM fallback (disabled): Anthropic API, model ID from <code>RA_LLM_MODEL</code> (default <code>claude-opus-5-5</code>), structured outputs, max_tokens 1024.</td></tr>
+<tr><td>Inference framework / batch size</td><td>Pure Python, single-process; batch size 1 (one user turn at a time)</td></tr>
+<tr><td>Test workload</td><td>7 scenarios × $repeats repeats (fresh back-end each run), 50 labelled NLU utterances, 16 policy questions</td></tr>
+<tr><td>Measurement procedure</td><td><code>python scripts/evaluate.py --repeats $repeats</code>; latency = <code>time.perf_counter()</code> around <code>DialogueManager.handle()</code> + NLG; raw numbers in <code>reports/eval_results.json</code></td></tr>
+<tr><td>Fixed inputs</td><td><code>RA_REFERENCE_DATE=2026-12-11</code>; seeded data in <code>data/</code>; deterministic return IDs starting at RET-500002</td></tr>
+</tbody></table>
+
+<h2 class="pb">7. Test cases and results</h2>
+<p>Functional tests T1–T19 were executed when this report was generated. The "Actual" column is copied from that run, not written by hand. Each test also exists as an automated pytest (last column). It includes 11 positive tests and 8 negative/edge tests (minimum required: 5 scenario tests and 2 negative/edge tests). <b>$ft_pass / $ft_total passed.</b> Full automated suite: <code>$pytest</code>.</p>
+$ft_table
+
+<h2>8. Limitations and known defects</h2>
+<ul>
+<li><b>Paraphrase coverage.</b> Rules miss phrasings outside the lexicons (e.g. "the sole came off" is not mapped to <i>damaged</i>). The assistant then asks again with the numbered reason list, so the user can still finish, at the cost of an extra turn. The LLM fallback addresses this but is not evaluated in Phase I.</li>
+<li><b>Request versus question.</b> A slot word inside a question is still extracted ("when will I get my <i>refund</i>?" yields resolution = refund), and "today" in "what's the weather today" is read as a date. This is harmless in practice because policy and out-of-scope intents are handled before slot filling, but it lowers slot precision.</li>
+<li><b>Date interpretation.</b> "Friday" and "next Friday" both mean the first Friday after today. Relative expressions such as "the weekend" or "end of the month" are not supported.</li>
+<li><b>One item per return.</b> Returning several items of an order requires one return each ("start over" after the first). Quantity &gt; 1 is not modelled.</li>
+<li><b>Retrieval.</b> Lexical BM25 depends on a hand-made synonym list, and it accepted one unrelated question that shared a single word with a clause (§6.2).</li>
+<li><b>Mock persistence.</b> Sessions are persisted as JSON. Created returns are written to <code>runtime/returns.json</code> as an audit log but are not reloaded at start-up, so the back-end resets when the server restarts (intended for reproducible demos).</li>
+<li><b>No authentication.</b> Anyone who knows an order ID or phone number can start a return. Identity verification is a Phase II item.</li>
+<li><b>English only</b>; no spelling correction beyond a small typo map.</li>
+</ul>
+
+<h2>9. Proposed Phase II extensions</h2>
+<ul>
+<li><b>Advanced planning:</b> multi-item returns in one conversation (a plan of sub-tasks with a shared pickup); cancel or reschedule an existing return.</li>
+<li><b>Evaluation:</b> a larger paraphrase test set, user-simulator stress tests, LLM-fallback A/B evaluation (accuracy, latency, cost), human ratings of clarity.</li>
+<li><b>Retrieval/RAG:</b> dense or hybrid retrieval over a larger help-centre corpus, with citation-faithfulness checks.</li>
+<li><b>Security:</b> OTP-style identity verification before showing order details, rate limiting, prompt-injection tests on the LLM path, PII redaction in logs.</li>
+<li><b>AgentOps and governance:</b> tracing dashboards from the existing turn logs, alerting on service errors, versioned policy rules with audit trail.</li>
+</ul>
+
+<h2 class="pb">10. Individual contribution matrix</h2>
+<p class="note">This project was carried out by a single student: the other members allocated to Group 158 did not respond, so every module, commit and video segment belongs to the same author. The assignment brief describes four-member teams; the solo submission should be confirmed with the course faculty. Fill in the commit links and the final video timestamps before submission.</p>
+<table>
+<thead><tr><th>Name</th><th>Registration No.</th><th>Technical contribution</th><th>Video timestamp (planned)</th><th>Demonstrated component</th><th>Repository evidence</th></tr></thead>
+<tbody>
+<tr><td>SACHIDANANDA C</td><td>2025AA05391</td><td>Entire system: NLU, dialogue manager, mock back-end, policy engine and retrieval, NLG, API, web UI, CLI, tests and evaluation</td><td>00:00–16:00 (module breakdown below)</td><td>App start-up, UC1–UC7, all test suites, evaluation script</td><td>[GitHub commit / tag links]</td></tr>
+</tbody></table>
+<h3>Module breakdown, video segments and challenges</h3>
+<table>
+<thead><tr><th>Module</th><th>Files / functions</th><th>Video (planned)</th><th>Demonstrated</th><th>Challenge</th><th>Resolution</th></tr></thead>
+<tbody>
+<tr><td>NLU</td><td><code>nlu/preprocess.py, dates.py, entities.py (extract, extract_resolution, match_items), intent.py (classify), parser.py, llm_extractor.py</code>; <code>tests/test_nlu.py</code></td><td>02:00–05:00</td><td>UC1, UC4, <code>pytest tests/test_nlu.py</code></td><td>"change the pickup to 10 dec" was read as exchange size 10; "no, I want store credit instead of a refund" negated <i>store credit</i> as well.</td><td>Numeric sizes now need a "size"/"UK" cue (<code>SIZE_NUM_RE</code>); the negation window was narrowed to the word(s) directly before the option (<code>NEGATION_RE</code>). Both have regression tests.</td></tr>
+<tr><td>Dialogue manager</td><td><code>dialogue/state.py (DialogueState, DEPENDENCIES), dialogue/manager.py (_dispatch, _apply_updates, _advance, _execute, _reject)</code>; <code>tests/test_dialogue.py</code></td><td>05:00–08:30</td><td>UC3, UC2, <code>pytest tests/test_dialogue.py</code></td><td>After a correction during confirmation, stale values (old fee, an out-of-stock exchange) could reach the summary.</td><td>Dependency graph + <code>_invalidate()</code>; <code>_advance()</code> re-runs every check each turn and compares with <code>prev_quote</code>; exchange is filtered out when stock is zero.</td></tr>
+<tr><td>Back-end, policy, retrieval</td><td><code>services/*, policy/engine.py, policy/retriever.py, data/*</code>; <code>tests/test_services_policy.py</code></td><td>08:30–11:30</td><td>UC5, UC6, return-ID verification endpoint</td><td>BM25 ranked RP-4.3 (size/fit) above RP-6 (fees) for "is there a fee if I return shoes".</td><td>Title boosting (×3), synonyms at half weight, and quoting a second clause when it scores within 80% of the top. Top-1 accuracy is now $ret_top1.</td></tr>
+<tr><td>Interfaces, NLG, evaluation</td><td><code>nlg/templates.py, assistant.py, api/server.py, web/index.html, cli.py, scenarios.py, scripts/*</code>; <code>tests/test_api.py, test_scenarios.py</code></td><td>11:30–14:30</td><td>UC7, <code>/docs</code>, <code>scripts/evaluate.py</code></td><td>Scenario runs and screenshots interfered through shared mock state (duplicate-return refusals).</td><td>A fresh back-end per run and screenshot, with its own runtime folder; deterministic return IDs make transcripts reproducible.</td></tr>
+</tbody></table>
+
+<h2>11. Links</h2>
+<p><b>GitHub:</b> $github (tag <code>assignment-1</code>) · <b>Microsoft Stream:</b> $stream</p>
+
+<h2>12. Disclosure of AI assistance</h2>
+<p class="note">[Review and edit before submission.] An AI coding assistant (Claude, Anthropic) was used to help draft the initial code structure, the synthetic data, the tests, the diagrams and parts of this report. I reviewed, ran and modified the code, and checked every result by running it: all numbers in this report are generated from actual runs by the scripts named. I can explain and reproduce every module. No generated text was submitted without being read, validated and edited.</p>
+
+<h2>13. References</h2>
+<ol class="small">
+<li>D. Jurafsky and J. H. Martin, <i>Speech and Language Processing</i> (3rd ed. draft), chapter on chatbots and dialogue systems (frame-based dialogue, dialogue state tracking).</li>
+<li>S. Robertson and H. Zaragoza, "The Probabilistic Relevance Framework: BM25 and Beyond", <i>Foundations and Trends in Information Retrieval</i>, 3(4), 2009.</li>
+<li>J. D. Williams, A. Raux, M. Henderson, "The Dialog State Tracking Challenge Series: A Review", <i>Dialogue &amp; Discourse</i>, 7(3), 2016.</li>
+<li>FastAPI documentation, https://fastapi.tiangolo.com/ (request validation, TestClient).</li>
+<li>Pydantic documentation, https://docs.pydantic.dev/.</li>
+<li>Anthropic, Claude API documentation: structured outputs (https://platform.claude.com/docs).</li>
+<li>Course material, Conversational AI (S1-26_AIMLCZG521), BITS Pilani WILP.</li>
+</ol>
+
+<h2 class="pb">Appendix A: Conversation transcripts (generated)</h2>
+<p class="small">Produced by <code>scripts/run_scenarios.py</code> with the same code and data; each scenario starts from a fresh back-end. Grey lines show the NLU result and the dialogue acts for each turn.</p>
+$transcripts
+
+</body>
+</html>
