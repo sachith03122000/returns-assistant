@@ -1,7 +1,7 @@
 {
   "environment": {
-    "timestamp": "2026-12-11T21:22:42",
-    "git_commit": "b2b0551",
+    "timestamp": "2026-12-11T21:40:07",
+    "git_commit": "f157aa5",
     "python": "3.13.9",
     "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
     "machine": "arm64",
@@ -100,8 +100,8 @@
         "turns": 3,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.0874,
-        "mean_scenario_wall_ms": 0.9752665995620191
+        "mean_turn_latency_ms": 0.08873333333333333,
+        "mean_scenario_wall_ms": 0.6846249976661056
       },
       "UC2": {
         "title": "Multi-turn: lookup by phone, order and item disambiguation, exchange",
@@ -110,8 +110,8 @@
         "turns": 9,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.06588888888888889,
-        "mean_scenario_wall_ms": 0.9654663997935131
+        "mean_turn_latency_ms": 0.06637777777777777,
+        "mean_scenario_wall_ms": 1.002524996874854
       },
       "UC3": {
         "title": "User corrections after a slot is offered (date, resolution, reason)",
@@ -120,8 +120,8 @@
         "turns": 6,
         "corrections": 3,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.06596666666666667,
-        "mean_scenario_wall_ms": 0.7702749979216605
+        "mean_turn_latency_ms": 0.065,
+        "mean_scenario_wall_ms": 0.7652748026885092
       },
       "UC4": {
         "title": "Policy questions answered from the policy document with citations",
@@ -130,8 +130,8 @@
         "turns": 4,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.0695,
-        "mean_scenario_wall_ms": 0.6304919981630519
+        "mean_turn_latency_ms": 0.06815,
+        "mean_scenario_wall_ms": 0.6310168013442308
       },
       "UC5": {
         "title": "Ineligible items explained with policy, then recovery",
@@ -140,8 +140,8 @@
         "turns": 8,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.054925,
-        "mean_scenario_wall_ms": 0.8261918002972379
+        "mean_turn_latency_ms": 0.054825,
+        "mean_scenario_wall_ms": 0.8199749980121851
       },
       "UC6": {
         "title": "Failures: out of scope, unknown order, invalid ID, service outage",
@@ -150,8 +150,8 @@
         "turns": 8,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.0466,
-        "mean_scenario_wall_ms": 0.7405001961160451
+        "mean_turn_latency_ms": 0.04605,
+        "mean_scenario_wall_ms": 0.7358920003753155
       },
       "UC7": {
         "title": "Return status lookup, then an exchange where the requested size is out of stock",
@@ -160,18 +160,18 @@
         "turns": 5,
         "corrections": 0,
         "failed_checks": [],
-        "mean_turn_latency_ms": 0.06236,
-        "mean_scenario_wall_ms": 0.6797417969210073
+        "mean_turn_latency_ms": 0.06372,
+        "mean_scenario_wall_ms": 0.6851832004031166
       }
     },
     "task_success_rate": 1.0,
     "avg_turns": 6.142857142857143,
     "latency_ms": {
       "n_turns": 215,
-      "mean": 0.06169767441860465,
-      "p50": 0.058,
-      "p95": 0.10729999999999998,
-      "max": 0.266
+      "mean": 0.061669767441860465,
+      "p50": 0.059,
+      "p95": 0.10289999999999995,
+      "max": 0.27
     }
   }
 }
