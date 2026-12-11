@@ -2,7 +2,7 @@
 
 Author: **SACHIDANANDA C (2025AA05391)**, solo submission.
 
-- Video demonstration (Microsoft Stream): https://wilpbitspilaniacin0-my.sharepoint.com/:v:/g/personal/2025aa05391_wilp_bits-pilani_ac_in/IQCcbVS7mQ1ESbUREbMBZxBIAV-__Z0lq__aNdzsy1bUWTc?e=CGYHWy
+- Video demonstration (Microsoft Stream): https://wilpbitspilaniacin0-my.sharepoint.com/:v:/g/personal/2025aa05391_wilp_bits-pilani_ac_in/IQCcbVS7mQ1ESbUREbMBZxBIAV-__Z0lq__aNdzsy1bUWTc
 - Phase I snapshot: tag `assignment-1`
 
 A task-oriented conversational assistant for an online store's returns desk, built for **Conversational AI (S1-26_AIMLCZG521), Assignment 1, Phase I**. A customer states what they want to return in natural language. The assistant finds the order, checks the item against a sample returns policy, explains refund, exchange and store-credit options with policy citations, collects a pickup date, asks for confirmation, and only then creates a mock return (RMA) and reports the real result.

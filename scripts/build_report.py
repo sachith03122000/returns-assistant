@@ -29,7 +29,7 @@ TEAM = {  # edit before submission
     "group": "158",
     "members": [("SACHIDANANDA C", "2025AA05391")],
     "github": "https://github.com/sachith03122000/returns-assistant",
-    "stream": "https://wilpbitspilaniacin0-my.sharepoint.com/:v:/g/personal/2025aa05391_wilp_bits-pilani_ac_in/IQCcbVS7mQ1ESbUREbMBZxBIAV-__Z0lq__aNdzsy1bUWTc?e=CGYHWy",
+    "stream": "https://wilpbitspilaniacin0-my.sharepoint.com/:v:/g/personal/2025aa05391_wilp_bits-pilani_ac_in/IQCcbVS7mQ1ESbUREbMBZxBIAV-__Z0lq__aNdzsy1bUWTc",
 }
 
 
