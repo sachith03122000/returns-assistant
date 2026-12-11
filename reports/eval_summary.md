@@ -1,6 +1,6 @@
 # Evaluation summary
 
-Generated 2026-12-11T21:05:57 · commit `bf955ee` · Python 3.13.9 · macOS-26.6.2-arm64-arm-64bit-Mach-O
+Generated 2026-12-11T21:22:42 · commit `b2b0551` · Python 3.13.9 · macOS-26.6.2-arm64-arm-64bit-Mach-O
 
 ## Environment
 
@@ -47,13 +47,13 @@ NLU errors:
 | ID | Scenario | Success rate | Checks | Turns | Corrections | Mean turn latency (ms) |
 |---|---|---|---|---|---|---|
 | UC1 | Several details in one message, refund with pickup fee | 100% | 14/14 | 3 | 0 | 0.087 |
-| UC2 | Multi-turn: lookup by phone, order and item disambiguation, exchange | 100% | 16/16 | 9 | 0 | 0.071 |
-| UC3 | User corrections after a slot is offered (date, resolution, reason) | 100% | 13/13 | 6 | 3 | 0.070 |
-| UC4 | Policy questions answered from the policy document with citations | 100% | 7/7 | 4 | 0 | 0.068 |
+| UC2 | Multi-turn: lookup by phone, order and item disambiguation, exchange | 100% | 16/16 | 9 | 0 | 0.066 |
+| UC3 | User corrections after a slot is offered (date, resolution, reason) | 100% | 13/13 | 6 | 3 | 0.066 |
+| UC4 | Policy questions answered from the policy document with citations | 100% | 7/7 | 4 | 0 | 0.070 |
 | UC5 | Ineligible items explained with policy, then recovery | 100% | 13/13 | 8 | 0 | 0.055 |
 | UC6 | Failures: out of scope, unknown order, invalid ID, service outage | 100% | 7/7 | 8 | 0 | 0.047 |
-| UC7 | Return status lookup, then an exchange where the requested size is out of stock | 100% | 10/10 | 5 | 0 | 0.066 |
+| UC7 | Return status lookup, then an exchange where the requested size is out of stock | 100% | 10/10 | 5 | 0 | 0.062 |
 
 Task success rate: **100%** · average turns per scenario: 6.1
 
-Per-turn latency over 215 turns (in-process, excludes HTTP): mean 0.064 ms, p50 0.059 ms, p95 0.111 ms, max 0.284 ms.
+Per-turn latency over 215 turns (in-process, excludes HTTP): mean 0.062 ms, p50 0.058 ms, p95 0.107 ms, max 0.266 ms.

@@ -140,8 +140,16 @@ python scripts/evaluate.py --repeats 5                     # metrics → reports
 python scripts/run_scenarios.py                            # transcripts → docs/transcripts/</pre>
 <p><b>Key implementation points.</b> (1) <code>DialogueManager._dispatch()</code> handles global intents first, then the confirmation phase. New slot values during confirmation are treated as corrections, not as "yes". (2) <code>_apply_updates()</code> interprets short answers using <code>awaiting</code>, applies values in dependency order, and records each change as a correction. (3) <code>_advance()</code> always re-runs the full chain of checks, so a stale value cannot reach the write. Exchange is offered only when <code>InventoryService</code> has stock. (4) <code>_execute()</code> re-validates, books the pickup slot, calls <code>create_return</code>, and on any failure releases the slot and reports "no return ID was issued". (5) NLG never formats a value that is not in the act.</p>
 <h3>5.1 Screenshots</h3>
-<p class="note">These screenshots were captured from the real running application on a local machine by <code>scripts/capture_screenshots.py</code> (a fresh server per use case; the page replays the scripted user turns through <code>/api/chat</code>). <b>Screenshots of the same application running on BITS Prayogshala must be added here</b>, as the guidelines require.</p>
+<p class="note">These screenshots were captured from the real running application on a local machine by <code>scripts/capture_screenshots.py</code> (a fresh server per use case; the page replays the scripted user turns through <code>/api/chat</code>). Screenshots of the same code running on BITS Prayogshala are in section 5.2.</p>
 $shots
+
+<h3 class="pb">5.2 BITS Prayogshala screenshots</h3>
+<p>As the guidelines require, the tagged repository was cloned and run on BITS Prayogshala (JupyterLab). The screenshots below are from that session; the results match the local runs (same tests, same transcripts, same metrics).</p>
+<figure><img src="../screenshots/prayogshala/P1.png"><figcaption>Figure P-1: full test suite on BITS Prayogshala (JupyterLab terminal on the lab's runpod.net host, folder /workspace/returns-assistant): 65 passed in 0.61 s. The CLI assistant is started below it.</figcaption></figure>
+<figure><img src="../screenshots/prayogshala/P2.png"><figcaption>Figure P-2: use case 1 in the command-line assistant on Prayogshala: one message gives order, reason and resolution; after "MONDAY" and "yes" the mock back-end returns RET-500002.</figcaption></figure>
+<figure><img src="../screenshots/prayogshala/P3.png"><figcaption>Figure P-3: scripts/evaluate.py on Prayogshala, header of the summary: commit b2b0551 (the assignment-1 tag), Python 3.12.3 on Linux x86-64, configuration and NLU metrics.</figcaption></figure>
+<figure><img src="../screenshots/prayogshala/P4.png"><figcaption>Figure P-4: the rest of the same evaluation run: NLU errors, policy retrieval and the seven end-to-end scenarios at 100% success over 5 repeats. Latency (mean 0.204 ms per turn) is higher than on the development laptop but the same order of magnitude.</figcaption></figure>
+<figure><img src="../screenshots/prayogshala/P5.png"><figcaption>Figure P-5: web chat UI (127.0.0.1:8000) in the same browser session, after use case 1: the state panel shows phase completed, refund Rs 3,450, fee Rs 49 and return ID RET-500002.</figcaption></figure>
 
 <h2>6. Evaluation metrics and results</h2>
 <h3>6.1 Metrics and why they were chosen</h3>
