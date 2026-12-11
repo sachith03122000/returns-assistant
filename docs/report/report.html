@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Returns and Refund Assistant: Technical Report (Group 158, Phase I)</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+  body { font: 10.5pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1d2330; }
+  h1 { font-size: 22pt; margin: 0 0 6px; color: #1f3a68; }
+  h2 { font-size: 14.5pt; color: #1f3a68; border-bottom: 1.5px solid #9fb3d8; padding-bottom: 3px; margin-top: 26px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; page-break-after: avoid; }
+  p { margin: 6px 0; text-align: justify; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th { background: #dfe7f5; text-align: left; padding: 4px 5px; border: 1px solid #b9c6de; }
+  td { padding: 4px 5px; border: 1px solid #ccd5e5; vertical-align: top; }
+  table.uc td, table.ft td { font-size: 8.3pt; }
+  table.ft code { word-break: break-all; font-size: 7.6pt; }
+  code { font-size: 8.6pt; background: #f2f4f8; padding: 0 2px; }
+  figure { margin: 10px 0 14px; text-align: center; page-break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ddd; }
+  figcaption { font-size: 9pt; color: #444; margin-top: 4px; }
+  .cover { page-break-after: always; padding-top: 40mm; }
+  .cover .sub { font-size: 13pt; color: #44506a; margin-bottom: 18mm; }
+  .cover table { width: 70%; font-size: 10.5pt; }
+  .small { font-size: 8.5pt; color: #555; }
+  .ok { color: #1f8a4c; } .bad { color: #b3261e; }
+  .turn { margin: 4px 0 8px; page-break-inside: avoid; }
+  .turn .u { font-size: 9.5pt; }
+  .turn .nlu { font-size: 7.8pt; color: #666; font-family: Menlo, monospace; }
+  pre.a { white-space: pre-wrap; background: #f4f6fa; border-left: 3px solid #9fb3d8; padding: 5px 8px; margin: 3px 0 0; font-size: 8.4pt; font-family: Menlo, Consolas, monospace; }
+  .note { background: #fff8e1; border: 1px solid #f0d58a; padding: 6px 9px; font-size: 9.3pt; }
+  ul { margin: 4px 0 8px 18px; padding: 0; } li { margin: 2px 0; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <h1>Returns &amp; Refund Assistant</h1>
+  <div class="sub">A task-oriented conversational assistant for an online store's returns desk<br>
+  Conversational AI (S1-26_AIMLCZG521): Assignment 1, Phase I (Core Implementation)<br>
+  Group 158 · Project 158: Returns and refund assistant</div>
+  <table>
+    <thead><tr><th>Name</th><th>Registration No.</th><th>Role</th></tr></thead>
+    <tbody><tr><td>SACHIDANANDA C</td><td>2025AA05391</td><td>Sole author: all modules</td></tr></tbody>
+  </table>
+  <p><b>GitHub repository:</b> https://github.com/sachith03122000/returns-assistant (Phase I tag: <code>assignment-1</code>)<br>
+  <b>Microsoft Stream video:</b> [Microsoft Stream video URL]</p>
+</section>
+
+<h2>Abstract</h2>
+<p>I built a task-oriented conversational assistant for the returns desk of a fictional online store, Kartly. A customer describes in plain language what they want to return. The assistant finds the order (by order ID, or by phone number with disambiguation), identifies the item, checks it against a sample returns policy, explains the refund, exchange and store-credit options with amounts and clause citations, books a reverse-pickup day against mock courier capacity, and creates a mock return only after the customer explicitly confirms. Customers can change any earlier answer. The assistant updates its state, invalidates every value that depended on the changed answer, and re-checks the policy, stock and capacity before showing a new summary. The system is a hybrid pipeline: rule-based NLU (regex lexicons, a date parser and ordered intent rules) with an optional schema-constrained LLM fallback, a frame-based dialogue manager with an explicit dependency graph, a deterministic policy engine with BM25 retrieval over the policy text, mock services with fault injection, and template NLG. Values in replies come only from validated state or service responses. On 7 end-to-end use cases run 5 times each, the task success rate is 100%. On a 50-utterance labelled set, intent accuracy is 0.960 and slot F1 is 0.976. Mean per-turn processing time is 0.064 ms.</p>
+
+<h2>1. Allocated problem and problem statement</h2>
+<p><b>(a) Domain and problem.</b> E-commerce customer support, returns and refunds. Return requests are among the most frequent support contacts for online retailers. A customer has to find the order, prove the item is eligible (return window, category exclusions, reason), choose between refund, exchange and store credit (each with different fees and timelines), and arrange a courier pickup. Static forms push customers through fixed screens and explain little; human agents are expensive for this repetitive work.</p>
+<p><b>(b) Intended users.</b> Customers of an online store who received an order and want to return, exchange or get a refund for an item (often on mobile, typing short and messy messages). A secondary user is a support supervisor, who can audit each turn from the JSON logs.</p>
+<p><b>(c) Why a conversational interface.</b> Customers naturally describe the problem in one sentence ("the shoes from my last order are too small, can I get a bigger size?"). A conversation can take several details at once, ask only for what is missing, explain refusals in context, and let customers change their minds ("actually make it Friday", "refund instead") without starting over, which forms do badly.</p>
+<p><b>(d) Scope.</b> <i>In scope:</i> order lookup by ID or registered phone; item selection; return-reason capture; eligibility check against policy (window, non-returnable categories, reason restrictions, delivery status, duplicate returns); refund, exchange and store-credit options with fees and timelines; exchange size and stock check; pickup-date booking against capacity; confirmation and mock return creation; return-status lookup by return ID; returns-policy questions answered from the policy with citations; corrections at any point; restart and cancel. <i>Out of scope (declined with a pointer to support):</i> order cancellation, delivery tracking, address changes, payment disputes, real payments or refunds, authentication, human hand-off, and languages other than English.</p>
+<p><b>(e) Measurable success criteria.</b> (1) Task success ≥ 90% on the scripted use cases (all checks of a scenario must pass). (2) Intent accuracy ≥ 0.90 and slot F1 ≥ 0.90 on the labelled NLU set. (3) Correct policy clause at top-1 ≥ 0.90 on answerable policy questions. (4) Zero fabricated return IDs: every RET-id in a reply must exist in the mock back-end. (5) Zero writes without an explicit confirmation. (6) p95 processing time per turn &lt; 100 ms on a laptop CPU, which keeps the interface responsive.</p>
+
+<h3>1.1 Functional requirements</h3>
+<table>
+<thead><tr><th>ID</th><th>Requirement</th><th>Where implemented</th></tr></thead>
+<tbody>
+<tr><td>FR1</td><td>Extract order ID, phone, reason, resolution, pickup date, size and item reference from free text, several per message</td><td><code>nlu/entities.py: extract()</code>, <code>nlu/dates.py</code></td></tr>
+<tr><td>FR2</td><td>Classify intents (start return, inform, policy question, track return, restart, cancel, out of scope, hand-off, affirm/deny, greet, bye)</td><td><code>nlu/intent.py: classify()</code></td></tr>
+<tr><td>FR3</td><td>Track a dialogue frame across turns; interpret short answers ("2", "XL", "10001") using the last question</td><td><code>dialogue/state.py</code>, <code>manager._apply_updates()</code></td></tr>
+<tr><td>FR4</td><td>Validate every value against mock data and policy; ask targeted questions for missing or invalid values</td><td><code>manager._advance()</code>, <code>services/*</code>, <code>policy/engine.py</code></td></tr>
+<tr><td>FR5</td><td>Apply corrections and re-check dependent values (eligibility, options, fee, stock, capacity)</td><td><code>state.DEPENDENCIES</code>, <code>manager._invalidate()</code></td></tr>
+<tr><td>FR6</td><td>At least one lookup and one write through mock services; confirm before the write; report the real result</td><td>Lookups: orders, inventory, pickup, return status. Write: <code>ReturnsService.create_return</code>, <code>PickupService.book</code></td></tr>
+<tr><td>FR7</td><td>Handle unavailable items, no matching record, ambiguous references, service errors, out-of-scope requests</td><td><code>manager._reject()</code>, typed errors in <code>services/errors.py</code></td></tr>
+<tr><td>FR8</td><td>Answer policy questions from the policy document with clause citations, without inventing policy</td><td><code>policy/retriever.py</code> (BM25, extractive)</td></tr>
+<tr><td>FR9</td><td>Close with an actionable outcome (return ID, pickup day, packing instructions) and a reviewable summary</td><td><code>nlg/templates.py: _created()</code></td></tr>
+</tbody></table>
+<p><b>Non-functional:</b> runs offline with no API keys (NFR1); results reproducible from a fixed reference date and seeded data (NFR2); input length capped and session IDs validated (NFR3); every turn logged with NLU output, acts, state and latency (NFR4).</p>
+
+<h2>2. Use cases</h2>
+<p>Seven distinct scenarios (five required) are defined once in <code>data/eval/scenarios.json</code> and used by the automated tests, the transcript generator, the evaluation script and the web demo replay (<code>/?demo=UC3</code>). UC2 is the long multi-turn scenario; UC3 is the user-correction scenario.</p>
+<table class="uc"><thead><tr><th>ID</th><th>Goal</th><th>Prior context and user input</th><th>Expected system action (tool / memory / retrieval)</th><th>Expected response</th><th>Success condition</th></tr></thead><tbody><tr><td><b>UC1</b><br><span class='small'>Several details in one message, refund with pickup fee</span></td><td>Return the running shoes from ORD-10001 for a size issue and get a refund</td><td>New session. ORD-10001 (shoes, UK 9, Rs 3,499) delivered 6 days ago.<br><span class='small'>Inputs: I want to return the running shoes from order ORD-10001, they&#x27;re too small. I&#x27;d like a refund. / Monday works / yes</span></td><td>NLU extracts order, reason, resolution in one pass; OrderService lookup; PolicyEngine eligibility + quote; PickupService capacity; ReturnsService.create_return after “yes”</td><td>Confirms eligibility (6 of 30 days), asks for pickup day, shows a summary with Rs 3,450 refund (Rs 49 fee, RP-6), then returns RET-500002</td><td>Return created with refund_amount 3450, fee 49, pickup 2026-12-14 in ≤ 3 turns</td></tr><tr><td><b>UC2</b><br><span class='small'>Multi-turn: lookup by phone, order and item disambiguation, exchange</span></td><td>Customer without an order ID returns faulty headphones for a replacement</td><td>New session. Phone 9000000001 has two orders; ORD-10002 has two items.<br><span class='small'>Inputs: Hi / I need to return something but I don&#x27;t have my order number / 9000000001 …</span></td><td>OrderService.find_orders_by_phone → disambiguation; item matched by name; memory of order across 9 turns; exchange stock check</td><td>Asks for phone, lists 2 orders, lists 2 items, asks reason, lists options with amounts, asks date, confirms, returns RET id</td><td>Return created for item ORD-10002-1, exchange variant Black, no fee</td></tr><tr><td><b>UC3</b><br><span class='small'>User corrections after a slot is offered (date, resolution, reason)</span></td><td>Customer changes the pickup day, then the resolution, then the reason before confirming</td><td>New session. ORD-10001 shoes; size UK 10 in stock; Friday 18 Dec has pickup capacity.<br><span class='small'>Inputs: ORD-10001 the shoes don&#x27;t fit, I need a bigger size / Monday / actually make it Friday instead …</span></td><td>State update with dependency invalidation; capacity re-check; quote re-computed twice (fee Rs 49 → Rs 0)</td><td>“Updated the pickup date … re-checked courier capacity”, “refund amount changes from Rs 3,450 to Rs 3,499”, updated summary</td><td>≥ 3 corrections recorded; final record has reason defective, refund 3499, fee 0, pickup 2026-12-18</td></tr><tr><td><b>UC4</b><br><span class='small'>Policy questions answered from the policy document with citations</span></td><td>Customer asks about the return window, fees and Sunday pickups before starting a return</td><td>New session. No order context needed.<br><span class='small'>Inputs: How long do I have to return headphones? / Is there a fee if I return shoes because they don&#x27;t fit? / Do you pick up on Sundays? …</span></td><td>BM25 retrieval over the policy document; extractive answer with clause citation; refusal when nothing relevant is found</td><td>Quotes RP-1, RP-6 (with RP-4.3 also relevant), RP-7; for the unrelated question says it is not in the policy and will not guess</td><td>Replies cite [RP-1], [RP-6], [RP-7]; no return created; unrelated question refused</td></tr><tr><td><b>UC5</b><br><span class='small'>Ineligible items explained with policy, then recovery</span></td><td>Customer tries an expired order, then a non-returnable item, then succeeds with a valid reason</td><td>New session. ORD-10003 delivered 52 days ago; ORD-10005 is innerwear; 15 Dec has no pickup capacity.<br><span class='small'>Inputs: I want to return ORD-10003 / ok what about ORD-10005 / I changed my mind …</span></td><td>PolicyEngine pre-check (window, RP-1) and reason check (non-returnable, RP-2); PickupService rejects a full day</td><td>Explains why ORD-10003 and the change-of-mind innerwear return are refused, accepts ‘arrived torn’, offers alternative pickup days</td><td>Citations RP-1, RP-2, RP-7 shown; store-credit return of Rs 599 created for 2026-12-16</td></tr><tr><td><b>UC6</b><br><span class='small'>Failures: out of scope, unknown order, invalid ID, service outage</span></td><td>Assistant stays honest when lookups fail and when the returns service is down</td><td>New session. ORD-99999 does not exist; the mock returns service is down for ORD-10009.<br><span class='small'>Inputs: Can you cancel my order? / return ORD-99999 / ORD-123 …</span></td><td>Intent OOS rule; OrderService NotFound / ValidationFailed; ReturnsService ServiceUnavailable caught; pickup slot released</td><td>Declines cancellation (out of scope), reports unknown and malformed IDs, reports outage with “no return ID was issued”</td><td>No return created; no RET id other than existing ones appears in any reply</td></tr><tr><td><b>UC7</b><br><span class='small'>Return status lookup, then an exchange where the requested size is out of stock</span></td><td>Customer checks an existing return, then exchanges a shirt; size M is out of stock so they pick XL</td><td>New session. RET-500001 exists; ORD-10008 shirt size L, size M stock 0, XL stock 2.<br><span class='small'>Inputs: What&#x27;s the status of RET-500001? / I also want to exchange the formal shirt from ORD-10008, it&#x27;s too tight. Size M please / XL then …</span></td><td>ReturnsService.get_return lookup; InventoryService stock check rejects size M; alternatives offered</td><td>Shows RET-500001 status, says M is out of stock, books exchange for XL on Sat 12 Dec</td><td>Status shown; exchange record with variant XL, pickup 2026-12-12</td></tr></tbody></table>
+
+<h2>3. Architecture and data flow</h2>
+<figure><img src="../diagrams/fig1_architecture.svg"><figcaption>Figure 1: High-level and component architecture. The assistant facade runs three stages per user turn (NLU → dialogue manager → NLG). Only the dialogue manager talks to the session store, the mock back-end and the policy module. Every box corresponds to a file or package in the repository.</figcaption></figure>
+<figure><img src="../diagrams/fig2_pipeline.svg"><figcaption>Figure 2: User-to-response pipeline for one turn, with the function that implements each step.</figcaption></figure>
+<p><b>Data flow.</b> The browser or CLI sends <code>{message, session_id}</code> to <code>POST /api/chat</code>. The facade loads the session's <code>DialogueState</code>, runs NLU, and passes the <code>NLUResult</code> to the dialogue manager. The manager reads and validates values through the mock services (orders, inventory, pickup capacity, returns) and the policy engine, updates the frame, and appends <i>dialogue acts</i> such as <code>order_found</code>, <code>ineligible</code>, <code>ask_resolution</code> and <code>confirm_summary</code>. NLG turns the acts into text. The facade saves the state (JSON per session), appends a log line (<code>runtime/logs/turns.jsonl</code>), and returns the reply, act names, a state summary and the latency. The write path (book a pickup slot, then create the return) runs only inside <code>_execute()</code> after an affirmation in the <code>await_confirmation</code> phase. If the write fails, the slot is released and nothing is reported as booked.</p>
+
+<h3>3.1 Dialogue state and context design</h3>
+<table>
+<thead><tr><th>Group</th><th>Fields (<code>dialogue/state.py</code>)</th><th>Filled by</th></tr></thead>
+<tbody>
+<tr><td>Control</td><td><code>phase</code> (collecting, await_order_choice, await_item_choice, await_confirmation, completed, closed), <code>active</code>, <code>awaiting</code> (slot of the last question), <code>offered</code> (numbered options shown)</td><td>Dialogue manager</td></tr>
+<tr><td>User slots</td><td><code>order_id, phone, item_id, reason, resolution, exchange_variant, pickup_date</code></td><td>User values, after validation</td></tr>
+<tr><td>Derived facts</td><td><code>order, item, candidate_orders, eligibility, quote, prev_quote</code></td><td>Mock services and policy engine only</td></tr>
+<tr><td>Outcome and memory</td><td><code>result</code> (the created record), <code>completed_returns</code>, <code>corrections</code>, <code>history</code>, <code>reprompts</code>, <code>turn</code></td><td>Manager / facade</td></tr>
+</tbody></table>
+<p>User-provided slots are kept separate from service-derived facts. The reply can therefore only state facts such as "delivered 6 days ago", "Rs 3,450" or "RET-500002" when they came from a service or the policy engine, never from the user or a model. <code>awaiting</code> gives short answers their meaning. "2" means the second resolution when the last question listed resolutions, and the second pickup day when it listed days. The state is a dataclass, serialised to JSON after every turn, and reloaded when a server restarts.</p>
+<figure><img src="../diagrams/fig3_states.svg" style="max-width:92%"><figcaption>Figure 3: Dialogue phases and transitions. The write happens only on the await_confirmation → completed edge.</figcaption></figure>
+<figure><img src="../diagrams/fig4_dependencies.svg" style="max-width:92%"><figcaption>Figure 4: Correction dependency graph (<code>state.DEPENDENCIES</code>). When the user changes a value, downstream values are cleared and recomputed. For example, a new reason re-runs the eligibility check and the quote, and keeps the chosen resolution only if it is still allowed.</figcaption></figure>
+
+<h3>3.2 Module interfaces</h3>
+<table>
+<thead><tr><th>Module</th><th>Interface (input → output)</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td><code>nlu.parser.NLU</code></td><td><code>parse(message, awaiting) → NLUResult(intent, entities, source)</code></td><td>Preprocessing, entity extraction, intent; optional LLM fallback</td></tr>
+<tr><td><code>dialogue.manager.DialogueManager</code></td><td><code>handle(state, message) → (acts: list[dict], NLUResult)</code></td><td>Dialogue policy, slot filling, corrections, confirmation, write</td></tr>
+<tr><td><code>services.orders.OrderService</code></td><td><code>get_order(id) → dict</code>; <code>find_orders_by_phone(phone) → list</code>; raises ValidationFailed / NotFound</td><td>Order lookups</td></tr>
+<tr><td><code>services.inventory.InventoryService</code></td><td><code>stock_for(sku, variant)</code>, <code>in_stock_variants()</code>, <code>normalise_size()</code>, <code>relative_size()</code>, <code>reserve()</code></td><td>Stock for exchanges</td></tr>
+<tr><td><code>services.pickup.PickupService</code></td><td><code>check(date) → {ok, reason, clause}</code>, <code>available_dates(near)</code>, <code>book(date)</code>, <code>release(date)</code></td><td>Courier capacity</td></tr>
+<tr><td><code>services.returns.ReturnsService</code></td><td><code>create_return(**fields) → record</code> (write; raises ServiceUnavailable / Conflict), <code>get_return(id)</code></td><td>Return creation and status</td></tr>
+<tr><td><code>policy.engine.PolicyEngine</code></td><td><code>precheck(order, item, open_return)</code>, <code>evaluate(order, item, reason) → Eligibility</code>, <code>quote(item, reason, resolution)</code></td><td>Rules with clause IDs</td></tr>
+<tr><td><code>policy.retriever.PolicyRetriever</code></td><td><code>answer(question) → {found, clause, title, text, also}</code></td><td>BM25 retrieval over the policy</td></tr>
+<tr><td><code>nlg.templates</code></td><td><code>render_all(acts) → str</code></td><td>Template NLG with citations</td></tr>
+<tr><td><code>assistant.Assistant</code></td><td><code>chat(message, session_id) → Reply(text, acts, state, nlu, latency_ms)</code></td><td>Facade, session store, logging</td></tr>
+<tr><td><code>api.server</code></td><td>REST endpoints (see README)</td><td>HTTP interface, input validation</td></tr>
+</tbody></table>
+
+<h2>4. Design choices and technology decisions</h2>
+<table>
+<thead><tr><th>Decision</th><th>Choice</th><th>Alternatives considered</th><th>Reasoning and trade-offs</th></tr></thead>
+<tbody>
+<tr><td>Language understanding</td><td>Rule-based NLU (regex lexicons, date grammar, ordered intent rules) as the primary engine; optional LLM fallback</td><td>Trained intent classifier (e.g. fine-tuned BERT); LLM-only tool calling</td><td>The domain is narrow and slot values are closed sets (6 reasons, 3 resolutions, ID formats). Rules give exact, explainable, testable behaviour, need no training data or GPU, run in under 1 ms, and run offline on BITS Prayogshala. Trade-off: lower coverage of unusual paraphrases (see Limitations). The LLM fallback covers that gap without weakening validation.</td></tr>
+<tr><td>Dialogue management</td><td>Frame-based manager with explicit phases, an <code>awaiting</code> context and a dependency graph</td><td>Finite-state script; LLM agent deciding the next step</td><td>A frame lets users give slots in any order and several at once. The dependency graph makes re-checking after a correction deterministic and testable. An LLM agent would be more flexible but harder to guarantee "no write without confirmation" and "no invented data".</td></tr>
+<tr><td>Policy reasoning</td><td>Deterministic engine over <code>policy_rules.json</code>; each rule carries a clause ID</td><td>Asking an LLM to read the policy</td><td>Eligibility and money must be exact and auditable; every refusal cites the clause that caused it.</td></tr>
+<tr><td>Policy Q&amp;A (retrieval)</td><td>BM25 implemented from scratch, title boosting, weighted synonym expansion, extractive answer, refusal threshold</td><td>Dense embeddings + vector DB; RAG with an LLM writing the answer</td><td>About a dozen short clauses: lexical retrieval is enough, needs no model download and is fully reproducible. Answers quote the clause verbatim, so nothing is invented. Trade-off: synonyms must be listed by hand. Dense retrieval is planned for Phase II.</td></tr>
+<tr><td>Response generation</td><td>Template NLG over dialogue acts</td><td>LLM-generated replies</td><td>Every number, date and ID is copied from an act; there is no hallucination path. Trade-off: less varied wording.</td></tr>
+<tr><td>Back-end</td><td>In-process mock services with typed errors and fault injection (ORD-10009 outage)</td><td>External sandbox APIs</td><td>Deterministic tests for failure paths; no real actions. Write order: book capacity, then create the return; on failure, release the slot.</td></tr>
+<tr><td>Serving</td><td>FastAPI + Uvicorn; static HTML/JS chat with a live state panel; CLI</td><td>Streamlit, Flask</td><td>Typed request validation (Pydantic), an auto-documented API at <code>/docs</code>, testable with <code>TestClient</code>; the state panel makes the dialogue state visible in the demo.</td></tr>
+<tr><td>Reproducibility</td><td>Fixed reference date 2026-12-11, seeded data, a fresh back-end per scenario, deterministic return IDs</td><td>System clock</td><td>Return windows and pickup availability depend on "today"; fixing it makes every transcript and metric repeatable.</td></tr>
+</tbody></table>
+<p><b>How the optional LLM fallback works.</b> With <code>RA_LLM_PROVIDER=anthropic</code>, if the rule-based NLU returns <code>unknown</code>, <code>nlu/llm_extractor.py</code> sends the message, the reference date and the pending question to the Anthropic Messages API using <i>structured outputs</i> (<code>client.messages.parse</code> with a Pydantic schema that allows only the six reasons, three resolutions and an ISO date). The returned values are candidates only: they pass through the same validators and service lookups as rule-extracted values, so the LLM cannot add an order, a price or a policy rule. A refusal, timeout or error falls back to the rule result. It is <b>off</b> for all reported results, which are fully offline.</p>
+<p><b>How BM25 works here.</b> Each policy clause (RP-1 … RP-9, with sub-clauses) is a document. Scores sum, over query terms, IDF × saturated term frequency normalised by document length (k1 = 1.5, b = 0.75). Clause titles are repeated three times so headings outweigh passing mentions. Everyday words are expanded to policy vocabulary ("money back" → refund, "headphones" → electronics) at half weight. If the top score is below 2.0 the assistant says the answer is not in the policy. If the runner-up scores within 80% of the top, both clauses are quoted.</p>
+
+<h2>5. Implementation summary</h2>
+<p>The implementation is original Python (about 2,400 lines in <code>returns_assistant/</code>, plus tests and scripts). No hosted chatbot platform is used. Start-up commands:</p>
+<pre class="a">pip install -r requirements.txt
+uvicorn returns_assistant.api.server:app --port 8000      # web chat at http://localhost:8000
+python -m returns_assistant.cli --debug                    # terminal chat with NLU/state trace
+python -m pytest -v                                        # tests
+python scripts/evaluate.py --repeats 5                     # metrics → reports/
+python scripts/run_scenarios.py                            # transcripts → docs/transcripts/</pre>
+<p><b>Key implementation points.</b> (1) <code>DialogueManager._dispatch()</code> handles global intents first, then the confirmation phase. New slot values during confirmation are treated as corrections, not as "yes". (2) <code>_apply_updates()</code> interprets short answers using <code>awaiting</code>, applies values in dependency order, and records each change as a correction. (3) <code>_advance()</code> always re-runs the full chain of checks, so a stale value cannot reach the write. Exchange is offered only when <code>InventoryService</code> has stock. (4) <code>_execute()</code> re-validates, books the pickup slot, calls <code>create_return</code>, and on any failure releases the slot and reports "no return ID was issued". (5) NLG never formats a value that is not in the act.</p>
+<h3>5.1 Screenshots</h3>
+<p class="note">These screenshots were captured from the real running application on a local machine by <code>scripts/capture_screenshots.py</code> (a fresh server per use case; the page replays the scripted user turns through <code>/api/chat</code>). <b>Screenshots of the same application running on BITS Prayogshala must be added here</b>, as the guidelines require.</p>
+<figure><img src="../screenshots/UC1.png"><figcaption>Figure S-UC1: web UI after replaying UC1 (Several details in one message, refund with pickup fee), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC2.png"><figcaption>Figure S-UC2: web UI after replaying UC2 (Multi-turn: lookup by phone, order and item disambiguation, exchange), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC3.png"><figcaption>Figure S-UC3: web UI after replaying UC3 (User corrections after a slot is offered (date, resolution, reason)), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC4.png"><figcaption>Figure S-UC4: web UI after replaying UC4 (Policy questions answered from the policy document with citations), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC5.png"><figcaption>Figure S-UC5: web UI after replaying UC5 (Ineligible items explained with policy, then recovery), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC6.png"><figcaption>Figure S-UC6: web UI after replaying UC6 (Failures: out of scope, unknown order, invalid ID, service outage), captured locally by scripts/capture_screenshots.py.</figcaption></figure><figure><img src="../screenshots/UC7.png"><figcaption>Figure S-UC7: web UI after replaying UC7 (Return status lookup, then an exchange where the requested size is out of stock), captured locally by scripts/capture_screenshots.py.</figcaption></figure>
+
+<h2>6. Evaluation metrics and results</h2>
+<h3>6.1 Metrics and why they were chosen</h3>
+<table>
+<thead><tr><th>Metric</th><th>Definition</th><th>Why it matters for this application</th></tr></thead>
+<tbody>
+<tr><td>Task success rate</td><td>Share of scenario runs where <i>all</i> checks pass (expected acts, created record fields, citations, corrections, groundedness)</td><td>The end goal is a correct, confirmed return; partial credit would hide wrong amounts or dates</td></tr>
+<tr><td>Intent accuracy, macro-F1</td><td>On 50 labelled utterances (<code>data/eval/nlu_testset.jsonl</code>)</td><td>A wrong intent sends the dialogue down the wrong path; macro-F1 weights rare intents (hand-off, cancel) equally</td></tr>
+<tr><td>Slot precision / recall / F1; frame exact match</td><td>Micro-averaged over (slot, value) pairs; frame match = intent and all slots exactly right</td><td>Precision matters most: a spurious slot (e.g. a wrong date) silently changes the request</td></tr>
+<tr><td>Retrieval top-1, recall@2, refusal rate</td><td>On 16 policy questions (<code>policy_qa.jsonl</code>), 2 of them unanswerable</td><td>Policy answers must cite the right clause and refuse when the policy has no answer</td></tr>
+<tr><td>Groundedness</td><td>Every RET-id quoted in any reply exists in the mock back-end; no RET-id after a failed write</td><td>Directly tests "never claim an action it did not perform"</td></tr>
+<tr><td>Turns per task; corrections handled</td><td>User turns per scenario; correction events recorded</td><td>Efficiency and robustness to changes of mind</td></tr>
+<tr><td>Latency per turn (mean, p50, p95, max)</td><td>In-process time for NLU + DM + NLG (<code>time.perf_counter</code>), all turns of all repeats</td><td>Responsiveness; p95 shows worst-case user experience</td></tr>
+</tbody></table>
+
+<h3>6.2 Results</h3>
+<table>
+<thead><tr><th colspan="2">NLU (n = 50)</th><th colspan="2">Retrieval (14 answerable, 2 unanswerable)</th></tr></thead>
+<tbody>
+<tr><td>Intent accuracy</td><td>0.960</td><td>Top-1 clause accuracy</td><td>1.000</td></tr>
+<tr><td>Intent macro-F1</td><td>0.988</td><td>Recall@2</td><td>1.000</td></tr>
+<tr><td>Slot precision / recall</td><td>0.953 / 1.000</td><td>Correct refusal (unanswerable)</td><td>0.500</td></tr>
+<tr><td>Slot F1</td><td>0.976</td><td></td><td></td></tr>
+<tr><td>Frame exact match</td><td>0.920</td><td></td><td></td></tr>
+</tbody></table>
+<p><b>NLU errors (all listed):</b></p><ul><li>“can you replace it”: expected <code>start_return {&#x27;resolution&#x27;: &#x27;exchange&#x27;}</code>, got <code>inform {&#x27;resolution&#x27;: &#x27;exchange&#x27;}</code></li><li>“when will I get my refund?”: expected <code>policy_question {}</code>, got <code>policy_question {&#x27;resolution&#x27;: &#x27;refund&#x27;}</code></li><li>“what&#x27;s the weather today”: expected <code>out_of_scope {}</code>, got <code>out_of_scope {&#x27;pickup_date&#x27;: &#x27;2026-12-11&#x27;}</code></li><li>“I need to return the t-shirt from ORD-10002 because it&#x27;s too big, can I swap it for a smaller size on wednesday?”: expected <code>start_return {&#x27;order_id&#x27;: &#x27;ORD-10002&#x27;, &#x27;reason&#x27;: &#x27;size_fit&#x27;, &#x27;resolution&#x27;: &#x27;exchange&#x27;, &#x27;pickup_date&#x27;: &#x27;2026-12-16&#x27;}</code>, got <code>inform {&#x27;order_id&#x27;: &#x27;ORD-10002&#x27;, &#x27;reason&#x27;: &#x27;size_fit&#x27;, &#x27;resolution&#x27;: &#x27;exchange&#x27;, &#x27;pickup_date&#x27;: &#x27;2026-12-16&#x27;}</code></li></ul>
+<p><b>Retrieval errors:</b></p><ul><li>“who won the cricket match yesterday?”: expected None, got RP-8</li></ul>
+<p>The retrieval miss is an unrelated question that shares one word ("match") with RP-8. In the live dialogue this is defended in depth: the intent rules classify "cricket" as out of scope before retrieval runs, so the user gets the out-of-scope reply.</p>
+<table class=""><thead><tr><th>ID</th><th>Scenario</th><th>Success (5 runs)</th><th>Checks</th><th>Turns</th><th>Corrections</th><th>Mean turn latency (ms)</th></tr></thead><tbody><tr><td>UC1</td><td>Several details in one message, refund with pickup fee</td><td>100%</td><td>14/14</td><td>3</td><td>0</td><td>0.087</td></tr><tr><td>UC2</td><td>Multi-turn: lookup by phone, order and item disambiguation, exchange</td><td>100%</td><td>16/16</td><td>9</td><td>0</td><td>0.071</td></tr><tr><td>UC3</td><td>User corrections after a slot is offered (date, resolution, reason)</td><td>100%</td><td>13/13</td><td>6</td><td>3</td><td>0.070</td></tr><tr><td>UC4</td><td>Policy questions answered from the policy document with citations</td><td>100%</td><td>7/7</td><td>4</td><td>0</td><td>0.068</td></tr><tr><td>UC5</td><td>Ineligible items explained with policy, then recovery</td><td>100%</td><td>13/13</td><td>8</td><td>0</td><td>0.055</td></tr><tr><td>UC6</td><td>Failures: out of scope, unknown order, invalid ID, service outage</td><td>100%</td><td>7/7</td><td>8</td><td>0</td><td>0.047</td></tr><tr><td>UC7</td><td>Return status lookup, then an exchange where the requested size is out of stock</td><td>100%</td><td>10/10</td><td>5</td><td>0</td><td>0.066</td></tr></tbody></table>
+<p><b>Task success rate: 100%</b> over 5 repeats of each scenario; average 6.1 user turns per scenario. Per-turn latency over 215 turns: mean 0.064 ms, p50 0.059 ms, p95 0.111 ms, max 0.284 ms. This excludes HTTP and browser time; the default configuration uses no neural model, so these figures are CPU-only.</p>
+
+<h3>6.3 Reproducibility record</h3>
+<table><tbody>
+<tr><td>Run</td><td>2026-12-11T21:05:57 · git commit <code>bf955ee</code></td></tr>
+<tr><td>Python / platform</td><td>3.13.9 · macOS-26.6.2-arm64-arm-64bit-Mach-O</td></tr>
+<tr><td>Libraries</td><td>fastapi 0.128.0, uvicorn 0.40.0, pydantic 2.12.3, pytest 9.0.2, httpx 0.28.1</td></tr>
+<tr><td>Models</td><td>No neural model in the reported configuration (rule-based NLU, BM25). Quantisation: not applicable. Optional LLM fallback (disabled): Anthropic API, model ID from <code>RA_LLM_MODEL</code> (default <code>claude-opus-5-5</code>), structured outputs, max_tokens 1024.</td></tr>
+<tr><td>Inference framework / batch size</td><td>Pure Python, single-process; batch size 1 (one user turn at a time)</td></tr>
+<tr><td>Test workload</td><td>7 scenarios × 5 repeats (fresh back-end each run), 50 labelled NLU utterances, 16 policy questions</td></tr>
+<tr><td>Measurement procedure</td><td><code>python scripts/evaluate.py --repeats 5</code>; latency = <code>time.perf_counter()</code> around <code>DialogueManager.handle()</code> + NLG; raw numbers in <code>reports/eval_results.json</code></td></tr>
+<tr><td>Fixed inputs</td><td><code>RA_REFERENCE_DATE=2026-12-11</code>; seeded data in <code>data/</code>; deterministic return IDs starting at RET-500002</td></tr>
+</tbody></table>
+
+<h2 class="pb">7. Test cases and results</h2>
+<p>Functional tests T1–T19 were executed when this report was generated. The "Actual" column is copied from that run, not written by hand. Each test also exists as an automated pytest (last column). It includes 11 positive tests and 8 negative/edge tests (minimum required: 5 scenario tests and 2 negative/edge tests). <b>19 / 19 passed.</b> Full automated suite: <code>65 passed in 0.18s</code>.</p>
+<table class="ft"><thead><tr><th>ID</th><th>Type</th><th>Test</th><th>Input</th><th>Expected</th><th>Actual (from this run)</th><th>Status</th><th>Automated test</th></tr></thead><tbody><tr><td><b>T1</b></td><td>Positive</td><td>Several slots extracted from one message</td><td>“I want to return the running shoes from order ORD-10001, they&#x27;re too small. I&#x27;d like a refund.”</td><td>Order found, eligible, refund kept, asks only for pickup date</td><td>acts: order_found, eligible, ask_pickup_date. Reply: “I found order ORD-10001: Stride Air running shoes (UK 9), delivered on Sat 05 Dec 2026.”</td><td><b class='ok'>PASS</b></td><td><code>test_scenarios::UC1</code></td></tr><tr><td><b>T2</b></td><td>Positive</td><td>Lookup by phone with several matching orders</td><td>“I don&#x27;t have my order number” → “9000000001”</td><td>Lists both orders and asks which one</td><td>acts: choose_order. Reply: “I found more than one order on that number. Which one is it?”</td><td><b class='ok'>PASS</b></td><td><code>test_scenarios::UC2</code></td></tr><tr><td><b>T3</b></td><td>Positive</td><td>Item reference resolved by name inside a multi-item order</td><td>“ORD-10002” → “the headphones”</td><td>Item = SoundWave X2 headphones; asks reason</td><td>acts: ask_reason. Reply: “What&#x27;s the reason for returning the SoundWave X2 wireless headphones?”</td><td><b class='ok'>PASS</b></td><td><code>test_api::test_chat_keeps_session_context</code></td></tr><tr><td><b>T4</b></td><td>Positive</td><td>Follow-up &#x27;make it Friday instead&#x27; resolved against context</td><td>“ORD-10001 shoes too small, store credit” → “Monday” → “actually make it Friday instead”</td><td>Pickup changes 14 Dec to 18 Dec, capacity re-checked, summary re-shown</td><td>acts: correction, pickup_rechecked, confirm_summary. Reply: “Updated the pickup date: Mon 14 Dec 2026 -&gt; Fri 18 Dec 2026.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_follow_up_resolved_against_context</code></td></tr><tr><td><b>T5</b></td><td>Positive</td><td>Correction of reason re-computes the dependent fee</td><td>“ORD-10001 the shoes don&#x27;t fit, refund” → “monday” → “actually they are defective”</td><td>Fee Rs 49 to Rs 0; refund Rs 3,450 to Rs 3,499</td><td>acts: correction, eligible, quote_changed, confirm_summary. Reply: “Updated the reason: size or fit issue -&gt; defective / not working.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_correction_invalidates_and_rechecks_dependents</code></td></tr><tr><td><b>T6</b></td><td>Positive</td><td>No write without explicit confirmation</td><td>“ORD-10001 the shoes are too small, refund please” → “Monday” → “no”</td><td>Asks what to change; no return record created</td><td>acts: ask_what_to_change. Reply: “No problem, nothing has been submitted. What would you like to change: the item, reason, resolution or pickup date?”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_no_write_without_explicit_confirmation</code></td></tr><tr><td><b>T7</b></td><td>Positive</td><td>Confirmed write returns a verifiable return ID</td><td>“ORD-10001 the shoes are too small, refund please” → “Monday” → “yes”</td><td>RET-500002 created and retrievable from ReturnsService</td><td>acts: return_created. Reply: “Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).”</td><td><b class='ok'>PASS</b></td><td><code>test_scenarios::UC1</code></td></tr><tr><td><b>T8</b></td><td>Positive</td><td>Policy question answered from the policy with citation</td><td>“How long do I have to return headphones?”</td><td>Quotes clause RP-1 (10 days for electronics)</td><td>acts: policy_answer. Reply: “From our returns policy, Return window [RP-1]: Items can be returned within a fixed number of days from the delivery date. Apparel and footwear: 30 days. Home, kitchen an”</td><td><b class='ok'>PASS</b></td><td><code>test_services_policy::test_retriever_cites_correct_clause</code></td></tr><tr><td><b>T9</b></td><td>Positive</td><td>Return window expired</td><td>“I want to return ORD-10003”</td><td>Refuses with 52 days &gt; 30-day window [RP-1]</td><td>acts: order_found, ineligible, ask_other_order. Reply: “I found order ORD-10003: Urban denim jacket (L), delivered on Tue 20 Oct 2026.”</td><td><b class='ok'>PASS</b></td><td><code>test_services_policy::test_window_expired_cites_rp1</code></td></tr><tr><td><b>T10</b></td><td>Positive</td><td>Non-returnable item, then valid exception reason</td><td>“ORD-10005” → “I changed my mind” → “actually it arrived torn”</td><td>First refused [RP-2], then eligible as damaged</td><td>acts: eligible, ask_resolution. Reply: “Good news: the Comfort cotton innerwear (pack of 3) can be returned for &#x27;damaged on arrival&#x27;. It was delivered 5 days ago, inside the 30-day window [RP-1].”</td><td><b class='ok'>PASS</b></td><td><code>test_scenarios::UC5</code></td></tr><tr><td><b>T11</b></td><td>Positive</td><td>Requested exchange size out of stock</td><td>“ORD-10008 the shirt is too tight, exchange for M”</td><td>Says M is out of stock, offers S and XL</td><td>acts: order_found, eligible, out_of_stock. Reply: “I found order ORD-10008: Slim-fit formal shirt (L), delivered on Thu 10 Dec 2026.”</td><td><b class='ok'>PASS</b></td><td><code>test_scenarios::UC7</code></td></tr><tr><td><b>T12</b></td><td>Negative</td><td>Empty input</td><td>“   ”</td><td>Says the message was empty, re-asks</td><td>acts: empty_input, ask_order_id. Reply: “It looks like your message was empty.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_empty_input</code></td></tr><tr><td><b>T13</b></td><td>Negative</td><td>Gibberish input</td><td>“asdfgh qwerty”</td><td>Not understood + re-prompt for order ID</td><td>acts: not_understood, ask_order_id. Reply: “Sorry, I didn&#x27;t catch that.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_gibberish_is_not_understood_and_reprompts</code></td></tr><tr><td><b>T14</b></td><td>Negative</td><td>Malformed order ID</td><td>“ORD-123”</td><td>Explains the ORD-12345 format</td><td>acts: invalid_order_id, ask_order_id. Reply: “&#x27;ORD-123&#x27; doesn&#x27;t look like a valid order ID. Order IDs look like ORD-10001 (ORD- followed by 5 digits).”</td><td><b class='ok'>PASS</b></td><td><code>test_nlu::test_malformed_order_id_detected</code></td></tr><tr><td><b>T15</b></td><td>Negative</td><td>Order that does not exist</td><td>“return ORD-99999”</td><td>No matching record; offers phone lookup</td><td>acts: order_not_found, ask_order_id. Reply: “I couldn&#x27;t find an order with ID ORD-99999. Please check the ID, or give me your registered mobile number instead.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_invalid_phone_and_unknown_order</code></td></tr><tr><td><b>T16</b></td><td>Edge</td><td>Unavailable and impossible pickup dates</td><td>“ORD-10007 arrived broken, refund” → “sunday” → “15 dec” → “31/02”</td><td>Sunday and full day rejected with alternatives [RP-7]; 31/02 flagged invalid</td><td>acts: invalid_date, ask_pickup_date. Reply: “&#x27;31/02&#x27; isn&#x27;t a valid date. Try something like &#x27;Monday&#x27; or &#x27;14 Dec&#x27;.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_unavailable_pickup_dates_rejected</code></td></tr><tr><td><b>T17</b></td><td>Negative</td><td>Returns service outage during the write</td><td>“ORD-10009 I do not like it” → “store credit” → “tomorrow” → “yes”</td><td>Reports the failure, no return ID issued, nothing booked</td><td>acts: service_error. Reply: “I couldn&#x27;t create the return: the returns system is unavailable right now. Nothing has been booked and no return ID was issued. Say &#x27;retry&#x27; to try again, or try later.”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_service_error_reports_no_fake_id</code></td></tr><tr><td><b>T18</b></td><td>Negative</td><td>Out-of-scope request in the middle of a return</td><td>“ORD-10001 too small” → “can you change my delivery address?”</td><td>Declines, points to support [RP-9], keeps the return in progress</td><td>acts: out_of_scope, ask_resolution. Reply: “Sorry, I can only help with returns, refunds and exchanges (and questions about the returns policy). For order cancellations, delivery tracking, address changes or paymen”</td><td><b class='ok'>PASS</b></td><td><code>test_dialogue::test_out_of_scope_mid_flow_keeps_state</code></td></tr><tr><td><b>T19</b></td><td>Edge</td><td>Oversized message at the HTTP API</td><td>POST /api/chat with a 1,001-character message</td><td>HTTP 422, request rejected</td><td>HTTP 422</td><td><b class='ok'>PASS</b></td><td><code>test_api::test_input_validation_rejects_oversized_message</code></td></tr></tbody></table>
+
+<h2>8. Limitations and known defects</h2>
+<ul>
+<li><b>Paraphrase coverage.</b> Rules miss phrasings outside the lexicons (e.g. "the sole came off" is not mapped to <i>damaged</i>). The assistant then asks again with the numbered reason list, so the user can still finish, at the cost of an extra turn. The LLM fallback addresses this but is not evaluated in Phase I.</li>
+<li><b>Request versus question.</b> A slot word inside a question is still extracted ("when will I get my <i>refund</i>?" yields resolution = refund), and "today" in "what's the weather today" is read as a date. This is harmless in practice because policy and out-of-scope intents are handled before slot filling, but it lowers slot precision.</li>
+<li><b>Date interpretation.</b> "Friday" and "next Friday" both mean the first Friday after today. Relative expressions such as "the weekend" or "end of the month" are not supported.</li>
+<li><b>One item per return.</b> Returning several items of an order requires one return each ("start over" after the first). Quantity &gt; 1 is not modelled.</li>
+<li><b>Retrieval.</b> Lexical BM25 depends on a hand-made synonym list, and it accepted one unrelated question that shared a single word with a clause (§6.2).</li>
+<li><b>Mock persistence.</b> Sessions are persisted as JSON. Created returns are written to <code>runtime/returns.json</code> as an audit log but are not reloaded at start-up, so the back-end resets when the server restarts (intended for reproducible demos).</li>
+<li><b>No authentication.</b> Anyone who knows an order ID or phone number can start a return. Identity verification is a Phase II item.</li>
+<li><b>English only</b>; no spelling correction beyond a small typo map.</li>
+</ul>
+
+<h2>9. Proposed Phase II extensions</h2>
+<ul>
+<li><b>Advanced planning:</b> multi-item returns in one conversation (a plan of sub-tasks with a shared pickup); cancel or reschedule an existing return.</li>
+<li><b>Evaluation:</b> a larger paraphrase test set, user-simulator stress tests, LLM-fallback A/B evaluation (accuracy, latency, cost), human ratings of clarity.</li>
+<li><b>Retrieval/RAG:</b> dense or hybrid retrieval over a larger help-centre corpus, with citation-faithfulness checks.</li>
+<li><b>Security:</b> OTP-style identity verification before showing order details, rate limiting, prompt-injection tests on the LLM path, PII redaction in logs.</li>
+<li><b>AgentOps and governance:</b> tracing dashboards from the existing turn logs, alerting on service errors, versioned policy rules with audit trail.</li>
+</ul>
+
+<h2 class="pb">10. Individual contribution matrix</h2>
+<p class="note">This project was carried out by a single student: the other members allocated to Group 158 did not respond, so every module, commit and video segment belongs to the same author. The assignment brief describes four-member teams; the solo submission should be confirmed with the course faculty. Fill in the commit links and the final video timestamps before submission.</p>
+<table>
+<thead><tr><th>Name</th><th>Registration No.</th><th>Technical contribution</th><th>Video timestamp (planned)</th><th>Demonstrated component</th><th>Repository evidence</th></tr></thead>
+<tbody>
+<tr><td>SACHIDANANDA C</td><td>2025AA05391</td><td>Entire system: NLU, dialogue manager, mock back-end, policy engine and retrieval, NLG, API, web UI, CLI, tests and evaluation</td><td>00:00–16:00 (module breakdown below)</td><td>App start-up, UC1–UC7, all test suites, evaluation script</td><td>[GitHub commit / tag links]</td></tr>
+</tbody></table>
+<h3>Module breakdown, video segments and challenges</h3>
+<table>
+<thead><tr><th>Module</th><th>Files / functions</th><th>Video (planned)</th><th>Demonstrated</th><th>Challenge</th><th>Resolution</th></tr></thead>
+<tbody>
+<tr><td>NLU</td><td><code>nlu/preprocess.py, dates.py, entities.py (extract, extract_resolution, match_items), intent.py (classify), parser.py, llm_extractor.py</code>; <code>tests/test_nlu.py</code></td><td>02:00–05:00</td><td>UC1, UC4, <code>pytest tests/test_nlu.py</code></td><td>"change the pickup to 10 dec" was read as exchange size 10; "no, I want store credit instead of a refund" negated <i>store credit</i> as well.</td><td>Numeric sizes now need a "size"/"UK" cue (<code>SIZE_NUM_RE</code>); the negation window was narrowed to the word(s) directly before the option (<code>NEGATION_RE</code>). Both have regression tests.</td></tr>
+<tr><td>Dialogue manager</td><td><code>dialogue/state.py (DialogueState, DEPENDENCIES), dialogue/manager.py (_dispatch, _apply_updates, _advance, _execute, _reject)</code>; <code>tests/test_dialogue.py</code></td><td>05:00–08:30</td><td>UC3, UC2, <code>pytest tests/test_dialogue.py</code></td><td>After a correction during confirmation, stale values (old fee, an out-of-stock exchange) could reach the summary.</td><td>Dependency graph + <code>_invalidate()</code>; <code>_advance()</code> re-runs every check each turn and compares with <code>prev_quote</code>; exchange is filtered out when stock is zero.</td></tr>
+<tr><td>Back-end, policy, retrieval</td><td><code>services/*, policy/engine.py, policy/retriever.py, data/*</code>; <code>tests/test_services_policy.py</code></td><td>08:30–11:30</td><td>UC5, UC6, return-ID verification endpoint</td><td>BM25 ranked RP-4.3 (size/fit) above RP-6 (fees) for "is there a fee if I return shoes".</td><td>Title boosting (×3), synonyms at half weight, and quoting a second clause when it scores within 80% of the top. Top-1 accuracy is now 1.000.</td></tr>
+<tr><td>Interfaces, NLG, evaluation</td><td><code>nlg/templates.py, assistant.py, api/server.py, web/index.html, cli.py, scenarios.py, scripts/*</code>; <code>tests/test_api.py, test_scenarios.py</code></td><td>11:30–14:30</td><td>UC7, <code>/docs</code>, <code>scripts/evaluate.py</code></td><td>Scenario runs and screenshots interfered through shared mock state (duplicate-return refusals).</td><td>A fresh back-end per run and screenshot, with its own runtime folder; deterministic return IDs make transcripts reproducible.</td></tr>
+</tbody></table>
+
+<h2>11. Links</h2>
+<p><b>GitHub:</b> https://github.com/sachith03122000/returns-assistant (tag <code>assignment-1</code>) · <b>Microsoft Stream:</b> [Microsoft Stream video URL]</p>
+
+<h2>12. Disclosure of AI assistance</h2>
+<p class="note">[Review and edit before submission.] An AI coding assistant (Claude, Anthropic) was used to help draft the initial code structure, the synthetic data, the tests, the diagrams and parts of this report. I reviewed, ran and modified the code, and checked every result by running it: all numbers in this report are generated from actual runs by the scripts named. I can explain and reproduce every module. No generated text was submitted without being read, validated and edited.</p>
+
+<h2>13. References</h2>
+<ol class="small">
+<li>D. Jurafsky and J. H. Martin, <i>Speech and Language Processing</i> (3rd ed. draft), chapter on chatbots and dialogue systems (frame-based dialogue, dialogue state tracking).</li>
+<li>S. Robertson and H. Zaragoza, "The Probabilistic Relevance Framework: BM25 and Beyond", <i>Foundations and Trends in Information Retrieval</i>, 3(4), 2009.</li>
+<li>J. D. Williams, A. Raux, M. Henderson, "The Dialog State Tracking Challenge Series: A Review", <i>Dialogue &amp; Discourse</i>, 7(3), 2016.</li>
+<li>FastAPI documentation, https://fastapi.tiangolo.com/ (request validation, TestClient).</li>
+<li>Pydantic documentation, https://docs.pydantic.dev/.</li>
+<li>Anthropic, Claude API documentation: structured outputs (https://platform.claude.com/docs).</li>
+<li>Course material, Conversational AI (S1-26_AIMLCZG521), BITS Pilani WILP.</li>
+</ol>
+
+<h2 class="pb">Appendix A: Conversation transcripts (generated)</h2>
+<p class="small">Produced by <code>scripts/run_scenarios.py</code> with the same code and data; each scenario starts from a fresh back-end. Grey lines show the NLU result and the dialogue acts for each turn.</p>
+<h3>UC1: Several details in one message, refund with pickup fee</h3><div class="turn"><div class="u"><b>[1] User:</b> I want to return the running shoes from order ORD-10001, they&#x27;re too small. I&#x27;d like a refund.</div><div class="nlu">intent=start_return · entities={&#x27;order_id&#x27;: &#x27;ORD-10001&#x27;, &#x27;reason&#x27;: &#x27;size_fit&#x27;, &#x27;resolution&#x27;: &#x27;refund&#x27;} · acts=order_found, eligible, ask_pickup_date</div><pre class="a">I found order ORD-10001: Stride Air running shoes (UK 9), delivered on Sat 05 Dec 2026.
+
+Good news: the Stride Air running shoes can be returned for &#x27;size or fit issue&#x27;. It was delivered 6 days ago, inside the 30-day window [RP-1].
+
+When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> Monday works</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-14&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: size or fit issue
+- Resolution: Refund of Rs 3,450 (item price Rs 3,499 minus Rs 49 pickup fee [RP-6]) to your original payment method, 5-7 business days after pickup [RP-5.1]
+- Pickup: Mon 14 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=return_created</div><pre class="a">Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: size or fit issue
+- Resolution: Refund of Rs 3,450 (item price Rs 3,499 minus Rs 49 pickup fee [RP-6]) to your original payment method, 5-7 business days after pickup [RP-5.1]
+- Pickup: Mon 14 Dec 2026
+Please pack the item with its tags and original packaging; the courier checks it at pickup [RP-8]. You can ask me for the status of RET-500002 at any time.</pre></div>
+<p class="small"><b>Back-end record created:</b> {&quot;return_id&quot;: &quot;RET-500002&quot;, &quot;order_id&quot;: &quot;ORD-10001&quot;, &quot;item_id&quot;: &quot;ORD-10001-1&quot;, &quot;item_name&quot;: &quot;Stride Air running shoes&quot;, &quot;reason&quot;: &quot;size_fit&quot;, &quot;resolution&quot;: &quot;refund&quot;, &quot;exchange_variant&quot;: null, &quot;pickup_date&quot;: &quot;2026-12-14&quot;, &quot;refund_amount&quot;: 3450, &quot;fee&quot;: 49, &quot;status&quot;: &quot;pickup_scheduled&quot;, &quot;created_on&quot;: &quot;2026-12-11&quot;} · <b>Checks:</b> 14/14 passed</p><h3>UC2: Multi-turn: lookup by phone, order and item disambiguation, exchange</h3><div class="turn"><div class="u"><b>[1] User:</b> Hi</div><div class="nlu">intent=greet · entities={} · acts=greet</div><pre class="a">Hi! I&#x27;m the Kartly returns assistant. I can start a return, refund or exchange, check a return&#x27;s status, or answer questions about the returns policy. What would you like to return?</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> I need to return something but I don&#x27;t have my order number</div><div class="nlu">intent=start_return · entities={} · acts=ask_phone</div><pre class="a">No problem. What&#x27;s the mobile number registered on your account?</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> 9000000001</div><div class="nlu">intent=inform · entities={&#x27;phone&#x27;: &#x27;9000000001&#x27;} · acts=choose_order</div><pre class="a">I found more than one order on that number. Which one is it?
+1. ORD-10002 (ordered Fri 04 Dec 2026): SoundWave X2 wireless headphones, Classic cotton crew-neck T-shirt
+2. ORD-10001 (ordered Tue 01 Dec 2026): Stride Air running shoes</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> the first one</div><div class="nlu">intent=unknown · entities={} · acts=order_found, choose_item</div><pre class="a">I found order ORD-10002: SoundWave X2 wireless headphones (Black), Classic cotton crew-neck T-shirt (M), delivered on Tue 08 Dec 2026.
+
+Which item would you like to return?
+1. SoundWave X2 wireless headphones (Black), Rs 2,999
+2. Classic cotton crew-neck T-shirt (M), Rs 699</pre></div>
+<div class="turn"><div class="u"><b>[5] User:</b> the headphones</div><div class="nlu">intent=unknown · entities={} · acts=ask_reason</div><pre class="a">What&#x27;s the reason for returning the SoundWave X2 wireless headphones?
+1. damaged on arrival
+2. defective / not working
+3. wrong item delivered
+4. size or fit issue
+5. not as described
+6. changed my mind</pre></div>
+<div class="turn"><div class="u"><b>[6] User:</b> they stopped working</div><div class="nlu">intent=inform · entities={&#x27;reason&#x27;: &#x27;defective&#x27;} · acts=eligible, ask_resolution</div><pre class="a">Good news: the SoundWave X2 wireless headphones can be returned for &#x27;defective / not working&#x27;. It was delivered 3 days ago, inside the 10-day window [RP-1].
+
+How would you like this resolved?
+1. Refund: Rs 2,999, 5-7 business days after pickup [RP-5.1]
+2. Exchange: no fee, replacement dispatched within 2 business days of pickup [RP-5.3]
+3. Store credit: Rs 2,999, within 24 hours of pickup [RP-5.2]</pre></div>
+<div class="turn"><div class="u"><b>[7] User:</b> exchange please</div><div class="nlu">intent=start_return · entities={&#x27;resolution&#x27;: &#x27;exchange&#x27;} · acts=ask_pickup_date</div><pre class="a">When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[8] User:</b> 2</div><div class="nlu">intent=unknown · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-14&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10002
+- Item: SoundWave X2 wireless headphones (Black), Rs 2,999
+- Reason: defective / not working
+- Resolution: Exchange for Black (no fee) [RP-5.3]
+- Pickup: Mon 14 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[9] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=return_created</div><pre class="a">Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).
+- Order: ORD-10002
+- Item: SoundWave X2 wireless headphones (Black), Rs 2,999
+- Reason: defective / not working
+- Resolution: Exchange for Black (no fee) [RP-5.3]
+- Pickup: Mon 14 Dec 2026
+Please pack the item with its tags and original packaging; the courier checks it at pickup [RP-8]. You can ask me for the status of RET-500002 at any time.</pre></div>
+<p class="small"><b>Back-end record created:</b> {&quot;return_id&quot;: &quot;RET-500002&quot;, &quot;order_id&quot;: &quot;ORD-10002&quot;, &quot;item_id&quot;: &quot;ORD-10002-1&quot;, &quot;item_name&quot;: &quot;SoundWave X2 wireless headphones&quot;, &quot;reason&quot;: &quot;defective&quot;, &quot;resolution&quot;: &quot;exchange&quot;, &quot;exchange_variant&quot;: &quot;Black&quot;, &quot;pickup_date&quot;: &quot;2026-12-14&quot;, &quot;refund_amount&quot;: 0, &quot;fee&quot;: 0, &quot;status&quot;: &quot;pickup_scheduled&quot;, &quot;created_on&quot;: &quot;2026-12-11&quot;} · <b>Checks:</b> 16/16 passed</p><h3>UC3: User corrections after a slot is offered (date, resolution, reason)</h3><div class="turn"><div class="u"><b>[1] User:</b> ORD-10001 the shoes don&#x27;t fit, I need a bigger size</div><div class="nlu">intent=inform · entities={&#x27;order_id&#x27;: &#x27;ORD-10001&#x27;, &#x27;reason&#x27;: &#x27;size_fit&#x27;, &#x27;resolution&#x27;: &#x27;exchange&#x27;} · acts=order_found, eligible, ask_pickup_date</div><pre class="a">I found order ORD-10001: Stride Air running shoes (UK 9), delivered on Sat 05 Dec 2026.
+
+Good news: the Stride Air running shoes can be returned for &#x27;size or fit issue&#x27;. It was delivered 6 days ago, inside the 30-day window [RP-1].
+
+When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> Monday</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-14&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: size or fit issue
+- Resolution: Exchange for UK 10 (no fee) [RP-5.3]
+- Pickup: Mon 14 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> actually make it Friday instead</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-18&#x27;} · acts=correction, pickup_rechecked, confirm_summary</div><pre class="a">Updated the pickup date: Mon 14 Dec 2026 -&gt; Fri 18 Dec 2026.
+
+I re-checked courier capacity: Fri 18 Dec 2026 is available.
+
+Please review your return request:
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: size or fit issue
+- Resolution: Exchange for UK 10 (no fee) [RP-5.3]
+- Pickup: Fri 18 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> actually I&#x27;d prefer a refund</div><div class="nlu">intent=start_return · entities={&#x27;resolution&#x27;: &#x27;refund&#x27;} · acts=correction, quote_changed, confirm_summary</div><pre class="a">Updated the resolution: Exchange -&gt; Refund.
+
+I re-checked the policy: the refund amount is Rs 3,450 (fee Rs 49) [RP-6].
+
+Please review your return request:
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: size or fit issue
+- Resolution: Refund of Rs 3,450 (item price Rs 3,499 minus Rs 49 pickup fee [RP-6]) to your original payment method, 5-7 business days after pickup [RP-5.1]
+- Pickup: Fri 18 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[5] User:</b> hmm, they are actually defective</div><div class="nlu">intent=inform · entities={&#x27;reason&#x27;: &#x27;defective&#x27;} · acts=correction, eligible, quote_changed, confirm_summary</div><pre class="a">Updated the reason: size or fit issue -&gt; defective / not working.
+
+I re-checked eligibility for the new reason: the Stride Air running shoes can be returned for &#x27;defective / not working&#x27;. It was delivered 6 days ago, inside the 30-day window [RP-1].
+
+I re-checked the policy: the refund amount changes from Rs 3,450 to Rs 3,499 (fee Rs 49 -&gt; Rs 0) [RP-6].
+
+Please review your return request:
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: defective / not working
+- Resolution: Refund of Rs 3,499 to your original payment method, 5-7 business days after pickup [RP-5.1]
+- Pickup: Fri 18 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[6] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=return_created</div><pre class="a">Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).
+- Order: ORD-10001
+- Item: Stride Air running shoes (UK 9), Rs 3,499
+- Reason: defective / not working
+- Resolution: Refund of Rs 3,499 to your original payment method, 5-7 business days after pickup [RP-5.1]
+- Pickup: Fri 18 Dec 2026
+Please pack the item with its tags and original packaging; the courier checks it at pickup [RP-8]. You can ask me for the status of RET-500002 at any time.</pre></div>
+<p class="small"><b>Back-end record created:</b> {&quot;return_id&quot;: &quot;RET-500002&quot;, &quot;order_id&quot;: &quot;ORD-10001&quot;, &quot;item_id&quot;: &quot;ORD-10001-1&quot;, &quot;item_name&quot;: &quot;Stride Air running shoes&quot;, &quot;reason&quot;: &quot;defective&quot;, &quot;resolution&quot;: &quot;refund&quot;, &quot;exchange_variant&quot;: null, &quot;pickup_date&quot;: &quot;2026-12-18&quot;, &quot;refund_amount&quot;: 3499, &quot;fee&quot;: 0, &quot;status&quot;: &quot;pickup_scheduled&quot;, &quot;created_on&quot;: &quot;2026-12-11&quot;} · <b>Checks:</b> 13/13 passed</p><h3>UC4: Policy questions answered from the policy document with citations</h3><div class="turn"><div class="u"><b>[1] User:</b> How long do I have to return headphones?</div><div class="nlu">intent=policy_question · entities={} · acts=policy_answer</div><pre class="a">From our returns policy, Return window [RP-1]: Items can be returned within a fixed number of days from the delivery date. Apparel and footwear: 30 days. Home, kitchen and sports items: 15 days. Electronics: 10 days. Any other category: 30 days. The window is counted in calendar days from the delivery date shown on the order. Requests made after the window closes cannot be accepted by the returns assistant.</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> Is there a fee if I return shoes because they don&#x27;t fit?</div><div class="nlu">intent=policy_question · entities={&#x27;reason&#x27;: &#x27;size_fit&#x27;} · acts=policy_answer</div><pre class="a">From our returns policy, Size and fit [RP-4.3]: Size or fit returns apply only to apparel, footwear and innerwear. Other categories cannot use this reason.
+
+Also relevant, Fees [RP-6]: A reverse-pickup fee of Rs 49 is deducted from the refund when the reason is change of mind or size or fit issue and the customer chooses a refund. There is no fee for exchanges, for store credit, or when the item is damaged, defective, the wrong item, or not as described.</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> Do you pick up on Sundays?</div><div class="nlu">intent=policy_question · entities={} · acts=policy_answer</div><pre class="a">From our returns policy, Pickup scheduling [RP-7]: Pickups can be scheduled from the next day up to 7 days ahead. Pickups do not run on Sundays. Each day has limited pickup capacity; if a day is full, the customer must choose another day.</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> Can I pay my electricity bill here?</div><div class="nlu">intent=policy_question · entities={} · acts=policy_no_answer</div><pre class="a">I couldn&#x27;t find that in the returns policy, so I won&#x27;t guess. Kartly customer support can answer questions outside the returns policy [RP-9].</pre></div>
+<p class="small"><b>Back-end record created:</b> none · <b>Checks:</b> 7/7 passed</p><h3>UC5: Ineligible items explained with policy, then recovery</h3><div class="turn"><div class="u"><b>[1] User:</b> I want to return ORD-10003</div><div class="nlu">intent=start_return · entities={&#x27;order_id&#x27;: &#x27;ORD-10003&#x27;} · acts=order_found, ineligible, ask_other_order</div><pre class="a">I found order ORD-10003: Urban denim jacket (L), delivered on Tue 20 Oct 2026.
+
+Sorry, I can&#x27;t start a return for the Urban denim jacket: it was delivered on Tue 20 Oct 2026, 52 days ago, and the return window for this category is 30 days [RP-1].
+
+If you&#x27;d like to return something from a different order, tell me that order ID.</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> ok what about ORD-10005</div><div class="nlu">intent=inform · entities={&#x27;order_id&#x27;: &#x27;ORD-10005&#x27;} · acts=order_found, ask_reason</div><pre class="a">I found order ORD-10005: Comfort cotton innerwear (pack of 3) (M), delivered on Sun 06 Dec 2026.
+
+What&#x27;s the reason for returning the Comfort cotton innerwear (pack of 3)?
+1. damaged on arrival
+2. defective / not working
+3. wrong item delivered
+4. size or fit issue
+5. not as described
+6. changed my mind</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> I changed my mind</div><div class="nlu">intent=inform · entities={&#x27;reason&#x27;: &#x27;changed_mind&#x27;} · acts=ineligible, ask_other_reason_or_item</div><pre class="a">Sorry, I can&#x27;t start a return for the Comfort cotton innerwear (pack of 3): innerwear items are non-returnable unless they arrived damaged or the wrong item was sent [RP-2].
+
+If there&#x27;s a different reason (for example the item is damaged or defective), tell me; or you can say &#x27;start over&#x27; to return something else.</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> actually it arrived torn</div><div class="nlu">intent=inform · entities={&#x27;reason&#x27;: &#x27;damaged&#x27;} · acts=eligible, ask_resolution</div><pre class="a">Good news: the Comfort cotton innerwear (pack of 3) can be returned for &#x27;damaged on arrival&#x27;. It was delivered 5 days ago, inside the 30-day window [RP-1].
+
+How would you like this resolved?
+1. Refund: Rs 599, 5-7 business days after pickup [RP-5.1]
+2. Exchange: no fee, replacement dispatched within 2 business days of pickup [RP-5.3]
+3. Store credit: Rs 599, within 24 hours of pickup [RP-5.2]</pre></div>
+<div class="turn"><div class="u"><b>[5] User:</b> store credit</div><div class="nlu">intent=inform · entities={&#x27;resolution&#x27;: &#x27;store_credit&#x27;} · acts=ask_pickup_date</div><pre class="a">When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[6] User:</b> 15 dec</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-15&#x27;} · acts=pickup_unavailable</div><pre class="a">I can&#x27;t book a pickup on Tue 15 Dec 2026: that day is fully booked [RP-7]. Available days nearby: Mon 14 Dec 2026, Wed 16 Dec 2026, Thu 17 Dec 2026.</pre></div>
+<div class="turn"><div class="u"><b>[7] User:</b> 16 dec</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-16&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10005
+- Item: Comfort cotton innerwear (pack of 3) (M), Rs 599
+- Reason: damaged on arrival
+- Resolution: Store credit of Rs 599 to your Kartly wallet, within 24 hours of pickup [RP-5.2]
+- Pickup: Wed 16 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[8] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=return_created</div><pre class="a">Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).
+- Order: ORD-10005
+- Item: Comfort cotton innerwear (pack of 3) (M), Rs 599
+- Reason: damaged on arrival
+- Resolution: Store credit of Rs 599 to your Kartly wallet, within 24 hours of pickup [RP-5.2]
+- Pickup: Wed 16 Dec 2026
+Please pack the item with its tags and original packaging; the courier checks it at pickup [RP-8]. You can ask me for the status of RET-500002 at any time.</pre></div>
+<p class="small"><b>Back-end record created:</b> {&quot;return_id&quot;: &quot;RET-500002&quot;, &quot;order_id&quot;: &quot;ORD-10005&quot;, &quot;item_id&quot;: &quot;ORD-10005-1&quot;, &quot;item_name&quot;: &quot;Comfort cotton innerwear (pack of 3)&quot;, &quot;reason&quot;: &quot;damaged&quot;, &quot;resolution&quot;: &quot;store_credit&quot;, &quot;exchange_variant&quot;: null, &quot;pickup_date&quot;: &quot;2026-12-16&quot;, &quot;refund_amount&quot;: 599, &quot;fee&quot;: 0, &quot;status&quot;: &quot;pickup_scheduled&quot;, &quot;created_on&quot;: &quot;2026-12-11&quot;} · <b>Checks:</b> 13/13 passed</p><h3>UC6: Failures: out of scope, unknown order, invalid ID, service outage</h3><div class="turn"><div class="u"><b>[1] User:</b> Can you cancel my order?</div><div class="nlu">intent=out_of_scope · entities={} · acts=out_of_scope</div><pre class="a">Sorry, I can only help with returns, refunds and exchanges (and questions about the returns policy). For order cancellations, delivery tracking, address changes or payment problems, please contact Kartly customer support [RP-9].</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> return ORD-99999</div><div class="nlu">intent=start_return · entities={&#x27;order_id&#x27;: &#x27;ORD-99999&#x27;} · acts=order_not_found, ask_order_id</div><pre class="a">I couldn&#x27;t find an order with ID ORD-99999. Please check the ID, or give me your registered mobile number instead.
+
+Please tell me the order ID (it looks like ORD-10001).</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> ORD-123</div><div class="nlu">intent=inform · entities={} · acts=invalid_order_id, ask_order_id</div><pre class="a">&#x27;ORD-123&#x27; doesn&#x27;t look like a valid order ID. Order IDs look like ORD-10001 (ORD- followed by 5 digits).
+
+Please tell me the order ID (it looks like ORD-10001).</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> ORD-10009 I don&#x27;t like the yoga mat</div><div class="nlu">intent=inform · entities={&#x27;order_id&#x27;: &#x27;ORD-10009&#x27;, &#x27;reason&#x27;: &#x27;changed_mind&#x27;} · acts=order_found, eligible, ask_resolution</div><pre class="a">I found order ORD-10009: Grip yoga mat (Green), delivered on Mon 07 Dec 2026.
+
+Good news: the Grip yoga mat can be returned for &#x27;changed my mind&#x27;. It was delivered 4 days ago, inside the 15-day window [RP-1].
+
+How would you like this resolved?
+1. Refund: Rs 850, after a Rs 49 pickup fee [RP-6], 5-7 business days after pickup [RP-5.1]
+2. Store credit: Rs 899, within 24 hours of pickup [RP-5.2]</pre></div>
+<div class="turn"><div class="u"><b>[5] User:</b> store credit</div><div class="nlu">intent=inform · entities={&#x27;resolution&#x27;: &#x27;store_credit&#x27;} · acts=ask_pickup_date</div><pre class="a">When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[6] User:</b> tomorrow</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-12&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10009
+- Item: Grip yoga mat (Green), Rs 899
+- Reason: changed my mind
+- Resolution: Store credit of Rs 899 to your Kartly wallet, within 24 hours of pickup [RP-5.2]
+- Pickup: Sat 12 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[7] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=service_error</div><pre class="a">I couldn&#x27;t create the return: the returns system is unavailable right now. Nothing has been booked and no return ID was issued. Say &#x27;retry&#x27; to try again, or try later.</pre></div>
+<div class="turn"><div class="u"><b>[8] User:</b> retry</div><div class="nlu">intent=unknown · entities={} · acts=service_error</div><pre class="a">I couldn&#x27;t create the return: the returns system is unavailable right now. Nothing has been booked and no return ID was issued. Say &#x27;retry&#x27; to try again, or try later.</pre></div>
+<p class="small"><b>Back-end record created:</b> none · <b>Checks:</b> 7/7 passed</p><h3>UC7: Return status lookup, then an exchange where the requested size is out of stock</h3><div class="turn"><div class="u"><b>[1] User:</b> What&#x27;s the status of RET-500001?</div><div class="nlu">intent=track_return · entities={&#x27;return_id&#x27;: &#x27;RET-500001&#x27;} · acts=return_status</div><pre class="a">Return RET-500001 for the ChefPro kitchen knife set (order ORD-10010): status &#x27;pickup scheduled&#x27;, resolution refund, pickup on Sat 12 Dec 2026.</pre></div>
+<div class="turn"><div class="u"><b>[2] User:</b> I also want to exchange the formal shirt from ORD-10008, it&#x27;s too tight. Size M please</div><div class="nlu">intent=start_return · entities={&#x27;order_id&#x27;: &#x27;ORD-10008&#x27;, &#x27;reason&#x27;: &#x27;size_fit&#x27;, &#x27;resolution&#x27;: &#x27;exchange&#x27;, &#x27;size&#x27;: &#x27;M&#x27;} · acts=order_found, eligible, out_of_stock</div><pre class="a">I found order ORD-10008: Slim-fit formal shirt (L), delivered on Thu 10 Dec 2026.
+
+Good news: the Slim-fit formal shirt can be returned for &#x27;size or fit issue&#x27;. It was delivered 1 day ago, inside the 30-day window [RP-1].
+
+Size M is out of stock [RP-5.3]. Sizes in stock: S, XL. Which would you like?</pre></div>
+<div class="turn"><div class="u"><b>[3] User:</b> XL then</div><div class="nlu">intent=inform · entities={&#x27;size&#x27;: &#x27;XL&#x27;} · acts=exchange_variant_ok, ask_pickup_date</div><pre class="a">Size XL is in stock.
+
+When should the courier pick it up? The next available days are:
+1. Sat 12 Dec 2026
+2. Mon 14 Dec 2026
+3. Wed 16 Dec 2026
+(Or name another day within the next week; no pickups on Sundays [RP-7].)</pre></div>
+<div class="turn"><div class="u"><b>[4] User:</b> Saturday</div><div class="nlu">intent=inform · entities={&#x27;pickup_date&#x27;: &#x27;2026-12-12&#x27;} · acts=confirm_summary</div><pre class="a">Please review your return request:
+- Order: ORD-10008
+- Item: Slim-fit formal shirt (L), Rs 1,299
+- Reason: size or fit issue
+- Resolution: Exchange for XL (no fee) [RP-5.3]
+- Pickup: Sat 12 Dec 2026
+Shall I submit it? (yes / no, or tell me what to change)</pre></div>
+<div class="turn"><div class="u"><b>[5] User:</b> yes</div><div class="nlu">intent=affirm · entities={} · acts=return_created</div><pre class="a">Done: your return is booked. Return ID: RET-500002 (status: pickup scheduled).
+- Order: ORD-10008
+- Item: Slim-fit formal shirt (L), Rs 1,299
+- Reason: size or fit issue
+- Resolution: Exchange for XL (no fee) [RP-5.3]
+- Pickup: Sat 12 Dec 2026
+Please pack the item with its tags and original packaging; the courier checks it at pickup [RP-8]. You can ask me for the status of RET-500002 at any time.</pre></div>
+<p class="small"><b>Back-end record created:</b> {&quot;return_id&quot;: &quot;RET-500002&quot;, &quot;order_id&quot;: &quot;ORD-10008&quot;, &quot;item_id&quot;: &quot;ORD-10008-1&quot;, &quot;item_name&quot;: &quot;Slim-fit formal shirt&quot;, &quot;reason&quot;: &quot;size_fit&quot;, &quot;resolution&quot;: &quot;exchange&quot;, &quot;exchange_variant&quot;: &quot;XL&quot;, &quot;pickup_date&quot;: &quot;2026-12-12&quot;, &quot;refund_amount&quot;: 0, &quot;fee&quot;: 0, &quot;status&quot;: &quot;pickup_scheduled&quot;, &quot;created_on&quot;: &quot;2026-12-11&quot;} · <b>Checks:</b> 10/10 passed</p>
+
+</body>
+</html>

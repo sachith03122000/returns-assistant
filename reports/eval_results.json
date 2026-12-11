@@ -1,0 +1,177 @@
+{
+  "environment": {
+    "timestamp": "2026-12-11T21:05:57",
+    "git_commit": "bf955ee",
+    "python": "3.13.9",
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "packages": {
+      "fastapi": "0.128.0",
+      "uvicorn": "0.40.0",
+      "pydantic": "2.12.3",
+      "pytest": "9.0.2",
+      "httpx": "0.28.1"
+    },
+    "reference_date": "2026-12-11",
+    "llm_provider": "none",
+    "nlu": "rule-based (regex lexicons + precedence intent rules)",
+    "retrieval": "BM25 (k1=1.5, b=0.75), extractive",
+    "model_quantization": "n/a (no neural model in the default configuration)",
+    "batch_size": 1
+  },
+  "nlu": {
+    "n": 50,
+    "intent_accuracy": 0.96,
+    "intent_macro_f1": 0.9881085098476403,
+    "slot_precision": 0.9534883720930233,
+    "slot_recall": 1.0,
+    "slot_f1": 0.9761904761904763,
+    "frame_exact_match": 0.92,
+    "errors": [
+      {
+        "text": "can you replace it",
+        "gold_intent": "start_return",
+        "pred_intent": "inform",
+        "gold": {
+          "resolution": "exchange"
+        },
+        "pred": {
+          "resolution": "exchange"
+        }
+      },
+      {
+        "text": "when will I get my refund?",
+        "gold_intent": "policy_question",
+        "pred_intent": "policy_question",
+        "gold": {},
+        "pred": {
+          "resolution": "refund"
+        }
+      },
+      {
+        "text": "what's the weather today",
+        "gold_intent": "out_of_scope",
+        "pred_intent": "out_of_scope",
+        "gold": {},
+        "pred": {
+          "pickup_date": "2026-12-11"
+        }
+      },
+      {
+        "text": "I need to return the t-shirt from ORD-10002 because it's too big, can I swap it for a smaller size on wednesday?",
+        "gold_intent": "start_return",
+        "pred_intent": "inform",
+        "gold": {
+          "order_id": "ORD-10002",
+          "reason": "size_fit",
+          "resolution": "exchange",
+          "pickup_date": "2026-12-16"
+        },
+        "pred": {
+          "order_id": "ORD-10002",
+          "reason": "size_fit",
+          "resolution": "exchange",
+          "pickup_date": "2026-12-16"
+        }
+      }
+    ]
+  },
+  "retrieval": {
+    "n_answerable": 14,
+    "n_unanswerable": 2,
+    "top1_accuracy": 1.0,
+    "recall_at_2": 1.0,
+    "correct_refusal_rate": 0.5,
+    "errors": [
+      {
+        "q": "who won the cricket match yesterday?",
+        "gold": null,
+        "pred": "RP-8"
+      }
+    ]
+  },
+  "dialogue": {
+    "repeats": 5,
+    "scenarios": {
+      "UC1": {
+        "title": "Several details in one message, refund with pickup fee",
+        "success_rate": 1.0,
+        "checks": "14/14",
+        "turns": 3,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.08706666666666667,
+        "mean_scenario_wall_ms": 0.6576334038982168
+      },
+      "UC2": {
+        "title": "Multi-turn: lookup by phone, order and item disambiguation, exchange",
+        "success_rate": 1.0,
+        "checks": "16/16",
+        "turns": 9,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.07095555555555555,
+        "mean_scenario_wall_ms": 1.0367417999077588
+      },
+      "UC3": {
+        "title": "User corrections after a slot is offered (date, resolution, reason)",
+        "success_rate": 1.0,
+        "checks": "13/13",
+        "turns": 6,
+        "corrections": 3,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.06956666666666667,
+        "mean_scenario_wall_ms": 0.8339832042111084
+      },
+      "UC4": {
+        "title": "Policy questions answered from the policy document with citations",
+        "success_rate": 1.0,
+        "checks": "7/7",
+        "turns": 4,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.06825,
+        "mean_scenario_wall_ms": 0.6301998015260324
+      },
+      "UC5": {
+        "title": "Ineligible items explained with policy, then recovery",
+        "success_rate": 1.0,
+        "checks": "13/13",
+        "turns": 8,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.055425,
+        "mean_scenario_wall_ms": 0.8382502011954784
+      },
+      "UC6": {
+        "title": "Failures: out of scope, unknown order, invalid ID, service outage",
+        "success_rate": 1.0,
+        "checks": "7/7",
+        "turns": 8,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.04705,
+        "mean_scenario_wall_ms": 0.7548248016973957
+      },
+      "UC7": {
+        "title": "Return status lookup, then an exchange where the requested size is out of stock",
+        "success_rate": 1.0,
+        "checks": "10/10",
+        "turns": 5,
+        "corrections": 0,
+        "failed_checks": [],
+        "mean_turn_latency_ms": 0.0656,
+        "mean_scenario_wall_ms": 0.7097747962689027
+      }
+    },
+    "task_success_rate": 1.0,
+    "avg_turns": 6.142857142857143,
+    "latency_ms": {
+      "n_turns": 215,
+      "mean": 0.06367441860465116,
+      "p50": 0.059,
+      "p95": 0.11089999999999996,
+      "max": 0.284
+    }
+  }
+}

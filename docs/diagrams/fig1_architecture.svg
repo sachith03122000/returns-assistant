@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 540" font-family="Helvetica, Arial, sans-serif" font-size="12">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <style>
+      .box{stroke:#5b6475;stroke-width:1.2;rx:8}
+      .t{font-weight:bold;font-size:13px}
+      .s{fill:#3b4252}
+      .ln{stroke:#444;stroke-width:1.4;fill:none;marker-end:url(#a)}
+      .bi{stroke:#444;stroke-width:1.4;fill:none;marker-end:url(#a);marker-start:url(#a)}
+      .lab{font-size:11px;fill:#555}
+    </style>
+  </defs>
+  <rect width="1000" height="540" fill="#fff"/>
+  <!-- left column -->
+  <rect class="box" x="20" y="225" width="110" height="64" fill="#f2f2f2"/>
+  <text x="75" y="252" text-anchor="middle" class="t">Customer</text>
+  <text x="75" y="270" text-anchor="middle" class="s">natural language</text>
+
+  <rect class="box" x="165" y="210" width="150" height="94" fill="#e8f0fe"/>
+  <text x="240" y="234" text-anchor="middle" class="t">Interfaces</text>
+  <text x="240" y="254" text-anchor="middle" class="s">web/index.html (chat +</text>
+  <text x="240" y="269" text-anchor="middle" class="s">state panel)</text>
+  <text x="240" y="288" text-anchor="middle" class="s">cli.py (terminal)</text>
+
+  <rect class="box" x="345" y="210" width="140" height="94" fill="#e8f0fe"/>
+  <text x="415" y="234" text-anchor="middle" class="t">FastAPI server</text>
+  <text x="415" y="254" text-anchor="middle" class="s">api/server.py</text>
+  <text x="415" y="270" text-anchor="middle" class="s">POST /api/chat</text>
+  <text x="415" y="286" text-anchor="middle" class="s">GET /api/returns/{id}</text>
+
+  <line class="bi" x1="130" y1="257" x2="163" y2="257"/>
+  <line class="bi" x1="315" y1="257" x2="343" y2="257"/>
+
+  <!-- assistant container -->
+  <rect x="510" y="14" width="472" height="512" rx="10" fill="#fafbfc" stroke="#9aa3b2" stroke-dasharray="5 4"/>
+  <text x="522" y="34" class="t">Assistant facade (assistant.py): one call per user turn</text>
+
+  <rect class="box" x="525" y="50" width="200" height="104" fill="#fff4e0"/>
+  <text x="625" y="72" text-anchor="middle" class="t">1. NLU (nlu/)</text>
+  <text x="625" y="92" text-anchor="middle" class="s">preprocess → entities →</text>
+  <text x="625" y="108" text-anchor="middle" class="s">intent (precedence rules)</text>
+  <text x="625" y="124" text-anchor="middle" class="s">dates relative to ref. date</text>
+  <text x="625" y="142" text-anchor="middle" class="lab">optional LLM fallback (off)</text>
+
+  <rect class="box" x="525" y="196" width="200" height="140" fill="#e6f4ea"/>
+  <text x="625" y="218" text-anchor="middle" class="t">2. Dialogue manager</text>
+  <text x="625" y="236" text-anchor="middle" class="s">(dialogue/manager.py)</text>
+  <text x="625" y="256" text-anchor="middle" class="s">global intents · slot filling</text>
+  <text x="625" y="272" text-anchor="middle" class="s">corrections + dependency</text>
+  <text x="625" y="288" text-anchor="middle" class="s">invalidation · _advance()</text>
+  <text x="625" y="304" text-anchor="middle" class="s">confirmation gate → write</text>
+  <text x="625" y="324" text-anchor="middle" class="lab">emits dialogue acts</text>
+
+  <rect class="box" x="525" y="380" width="200" height="88" fill="#f3e8fd"/>
+  <text x="625" y="404" text-anchor="middle" class="t">3. NLG (nlg/templates.py)</text>
+  <text x="625" y="424" text-anchor="middle" class="s">acts → text with policy</text>
+  <text x="625" y="440" text-anchor="middle" class="s">citations [RP-x]; values</text>
+  <text x="625" y="456" text-anchor="middle" class="s">only from acts</text>
+
+  <line class="ln" x1="625" y1="154" x2="625" y2="194"/>
+  <line class="ln" x1="625" y1="336" x2="625" y2="378"/>
+  <!-- API to NLU and NLG back to API -->
+  <path class="ln" d="M485,235 L505,235 L505,100 L523,100"/>
+  <path class="ln" d="M523,440 L500,440 L500,290 L487,290"/>
+  <text x="494" y="372" text-anchor="end" class="lab">reply + state</text><text x="494" y="386" text-anchor="end" class="lab">+ acts</text>
+
+  <!-- right column -->
+  <rect class="box" x="760" y="50" width="205" height="78" fill="#fff"/>
+  <text x="862" y="72" text-anchor="middle" class="t">Session store</text>
+  <text x="862" y="92" text-anchor="middle" class="s">DialogueState per session</text>
+  <text x="862" y="108" text-anchor="middle" class="s">JSON in runtime/sessions/</text>
+
+  <rect class="box" x="760" y="150" width="205" height="150" fill="#e0f2f1"/>
+  <text x="862" y="172" text-anchor="middle" class="t">Mock back-end (services/)</text>
+  <text x="862" y="194" text-anchor="middle" class="s">OrderService: lookup by ID/phone</text>
+  <text x="862" y="212" text-anchor="middle" class="s">InventoryService: stock, sizes</text>
+  <text x="862" y="230" text-anchor="middle" class="s">PickupService: capacity, book</text>
+  <text x="862" y="248" text-anchor="middle" class="s">ReturnsService: create (write),</text>
+  <text x="862" y="264" text-anchor="middle" class="s">status lookup, fault injection</text>
+  <text x="862" y="288" text-anchor="middle" class="lab">typed errors: NotFound, Unavailable…</text>
+
+  <rect class="box" x="760" y="322" width="205" height="100" fill="#e0f2f1"/>
+  <text x="862" y="344" text-anchor="middle" class="t">Policy (policy/)</text>
+  <text x="862" y="364" text-anchor="middle" class="s">engine.py: eligibility, fees,</text>
+  <text x="862" y="380" text-anchor="middle" class="s">options with clause IDs</text>
+  <text x="862" y="398" text-anchor="middle" class="s">retriever.py: BM25 over policy</text>
+  <text x="862" y="413" text-anchor="middle" class="lab">extractive answers + citations</text>
+
+  <rect class="box" x="760" y="446" width="205" height="66" fill="#f2f2f2"/>
+  <text x="862" y="468" text-anchor="middle" class="t">Synthetic data (data/)</text>
+  <text x="862" y="486" text-anchor="middle" class="s">orders, inventory, slots, seed</text>
+  <text x="862" y="502" text-anchor="middle" class="s">returns, returns_policy.md</text>
+
+  <line class="bi" x1="725" y1="215" x2="758" y2="100"/>
+  <line class="bi" x1="725" y1="250" x2="758" y2="225"/>
+  <line class="bi" x1="725" y1="300" x2="758" y2="360"/>
+  <line class="ln" x1="862" y1="300" x2="862" y2="320"/>
+  <path class="ln" d="M965,240 L975,240 L975,479 L967,479"/>
+  <line class="ln" x1="862" y1="422" x2="862" y2="444"/>
+</svg>

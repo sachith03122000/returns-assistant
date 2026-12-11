@@ -28,7 +28,7 @@ OUT = ROOT / "docs" / "report"
 TEAM = {  # edit before submission
     "group": "158",
     "members": [("SACHIDANANDA C", "2025AA05391")],
-    "github": "[GitHub repository URL]",
+    "github": "https://github.com/sachith03122000/returns-assistant",
     "stream": "[Microsoft Stream video URL]",
 }
 
