@@ -70,7 +70,7 @@ returns_assistant/
 data/           orders.json, inventory.json, pickup_slots.json, returns_seed.json, policy/, eval/
 scripts/        evaluate.py, run_scenarios.py, capture_screenshots.py, build_report.py
 tests/          test_nlu.py, test_dialogue.py, test_services_policy.py, test_api.py, test_scenarios.py
-docs/           report/, transcripts/, screenshots/, diagrams/, CONTRIBUTIONS.md, VIDEO_SCRIPT.md
+docs/           report/ (report.pdf), transcripts/, screenshots/, diagrams/
 ```
 
 ## How it works (one turn)
